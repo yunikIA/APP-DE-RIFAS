@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rifa Solidaria</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading-overlay">
+  <div class="loading-spinner"></div>
+  <p>Cargando rifa...</p>
+</div>
+
+<!-- MODAL LOGIN ADMIN -->
+<div id="login-modal">
+  <div class="modal-box">
+    <div class="modal-title">🔐 Acceso administrador</div>
+    <div class="modal-field">
+      <label>Usuario</label>
+      <input type="text" id="login-user" placeholder="Usuario" onkeydown="loginKeydown(event)" autocomplete="username">
+    </div>
+    <div class="modal-field">
+      <label>Contraseña</label>
+      <input type="password" id="login-pass" placeholder="Contraseña" onkeydown="loginKeydown(event)" autocomplete="current-password">
+    </div>
+    <div id="login-error"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeLoginModal()">Cancelar</button>
+      <button class="btn-login" onclick="doLogin()">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- BADGE ADMIN -->
+  <div id="admin-badge">
+    🛡️ Modo admin activo
+    <button onclick="doLogout()">Cerrar sesión</button>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="badge-solidaria">Rifa Solidaria</div>
+    <h1 id="main-title">🎁 <span>Rifa</span> Solidaria</h1>
+  </header>
+
+  <!-- PREMIO -->
+  <div class="prize-card">
+    <div class="prize-icon" id="prize-emoji">🎁</div>
+    <div class="prize-info">
+      <div class="prize-label">Premio</div>
+      <div id="prize-title">Cargando...</div>
+      <div id="prize-desc"></div>
+    </div>
+    <div class="price-tag" id="price-display">$2.00</div>
+  </div>
+
+  <!-- PROGRESO -->
+  <div class="progress-section">
+    <div class="progress-header">
+      <span>Números vendidos</span>
+      <strong id="progress-text">0 / 100</strong>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- LEYENDA -->
+  <div class="legend">
+    <div class="legend-item"><div class="dot dot-libre"></div> Disponible</div>
+    <div class="legend-item"><div class="dot dot-vendido"></div> Reservado</div>
+    <div class="legend-item"><div class="dot dot-seleccionado"></div> Seleccionado</div>
+  </div>
+
+  <!-- GRILLA -->
+  <div class="numbers-grid" id="grid"></div>
+
+  <!-- ACCIÓN -->
+  <div class="action-panel" id="actionPanel">
+    <h3>🎟️ Tu selección</h3>
+    <div class="selected-info" id="selectedChips"></div>
+    <div class="name-input-wrap">
+      <label>Tu nombre completo</label>
+      <input type="text" id="buyer-name" placeholder="Escribe tu nombre aquí..." autocomplete="name">
+    </div>
+    <div class="total-row">
+      <span>Total a pagar</span>
+      <strong id="total-display">$0.00</strong>
+    </div>
+    <a href="#" class="btn-whatsapp" onclick="sendWhatsApp(event)">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
+        <path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.553 4.116 1.522 5.85L0 24l6.328-1.487C8.024 23.468 9.977 24 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.885 0-3.651-.518-5.16-1.42l-.37-.219-3.757.883.918-3.655-.24-.376C2.536 15.615 2 13.87 2 12 2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/>
+      </svg>
+      Reservar por WhatsApp
+    </a>
+    <button class="btn-clear" onclick="clearSelection()">✕ Deseleccionar todo</button>
+  </div>
+
+  <!-- EXPORTAR FLYER (solo admin) -->
+  <div class="flyer-export-wrap" id="flyer-export-wrap" style="display:none">
+    <button class="btn-flyer" onclick="openFlyerModal()">🖼️ Exportar Flyer Instagram</button>
+  </div>
+
+  <!-- VER PARTICIPANTES (solo admin) -->
+  <div class="participants-toggle">
+    <button class="btn-admin" onclick="toggleAdmin()">📋 Ver participantes</button>
+  </div>
+
+  <div class="participants-panel" id="participantsPanel">
+    <h3>
+      Participantes registrados
+      <button class="btn-reset-all" onclick="resetAll()">🗑 Reiniciar rifa</button>
+    </h3>
+    <div class="participants-list" id="participantsList"></div>
+  </div>
+
+  <footer>
+    Rifa solidaria · Todos los números son únicos · Hecho con ❤️
+  </footer>
+
+  <!-- ⚙️ PANEL CONFIGURACIÓN -->
+  <details class="edit-panel" id="editPanel">
+    <summary onclick="handleEditPanelClick(event)">Configuración de la rifa</summary>
+    <div class="edit-grid">
+      <div class="edit-group">
+        <label>Título de la rifa</label>
+        <input type="text" id="inp-title" placeholder="Rifa Solidaria">
+      </div>
+      <div class="edit-group">
+        <label>Emoji del premio</label>
+        <input type="text" id="inp-emoji" placeholder="🎁" maxlength="4">
+      </div>
+      <div class="edit-group">
+        <label>Nombre del premio</label>
+        <input type="text" id="inp-prize-title" placeholder="Ej: Televisor 50 pulgadas">
+      </div>
+      <div class="edit-group">
+        <label>Precio por número</label>
+        <input type="text" id="inp-price" placeholder="$2.00">
+      </div>
+      <div class="edit-group full">
+        <label>Descripción del premio</label>
+        <textarea id="inp-prize-desc" rows="3" placeholder="Describe el premio con detalles..."></textarea>
+      </div>
+      <div class="edit-group">
+        <label>WhatsApp (sin + ni espacios)</label>
+        <input type="text" id="inp-wa" placeholder="593963117118">
+      </div>
+      <div class="edit-group">
+        <label>Fecha del sorteo</label>
+        <input type="text" id="inp-date" placeholder="Ej: 30 de abril 2025">
+      </div>
+    </div>
+    <button class="btn-apply" onclick="applyConfig()">✅ Guardar configuración</button>
+  </details>
+
+</div>
+
+<!-- MODAL FLYER -->
+<div id="flyer-modal">
+  <div class="modal-box flyer-box">
+    <div class="modal-title">🖼️ Exportar Flyer</div>
+    <p class="flyer-hint">Se genera con los datos actuales de la rifa — 1080×1920px listo para Instagram.</p>
+
+    <div class="flyer-photo-section">
+      <div class="flyer-photo-label">Foto circular (opcional)</div>
+
+      <!-- Zona de upload o preview con drag -->
+      <div id="flyer-crop-wrap" class="flyer-crop-wrap">
+        <div id="flyer-no-photo" class="flyer-no-photo">
+          <label for="flyer-photo-input" style="cursor:pointer">📷 Toca para subir foto</label>
+          <input type="file" id="flyer-photo-input" accept="image/*" onchange="flyerPhotoChange(this)" style="display:none">
+        </div>
+        <!-- Canvas de preview con círculo de recorte -->
+        <canvas id="flyer-crop-canvas" style="display:none; border-radius:10px; cursor:grab; max-width:100%"></canvas>
+        <p id="flyer-crop-hint" style="display:none; font-size:0.75rem; color:#556; text-align:center; margin-top:0.4rem">
+          Arrastrá la foto para centrar el recorte
+        </p>
+      </div>
+
+      <div class="flyer-photo-row" id="flyer-photo-btns" style="display:none; margin-top:0.6rem">
+        <label class="btn-upload" for="flyer-photo-input" style="flex:1; text-align:center">📷 Cambiar foto</label>
+        <button class="btn-clear-photo" onclick="clearFlyerPhoto()" style="flex:1">✕ Quitar</button>
+      </div>
+
+      <div class="flyer-photo-label" style="margin-top:1rem">Posición en el flyer</div>
+      <div class="flyer-pos-grid">
+        <button class="flyer-pos-btn active" data-pos="top-right"    onclick="setFlyerPos(this)">↗ Arriba derecha</button>
+        <button class="flyer-pos-btn"        data-pos="top-left"     onclick="setFlyerPos(this)">↖ Arriba izquierda</button>
+        <button class="flyer-pos-btn"        data-pos="bottom-right" onclick="setFlyerPos(this)">↘ Abajo derecha</button>
+        <button class="flyer-pos-btn"        data-pos="bottom-left"  onclick="setFlyerPos(this)">↙ Abajo izquierda</button>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeFlyerModal()">Cancelar</button>
+      <button class="btn-login" id="btn-generate-flyer" onclick="generateFlyer()">⬇️ Descargar PNG</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="script.js"></script>
+</body>
+</html>
