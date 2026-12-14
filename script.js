@@ -197,8 +197,8 @@ function applyConfigData(data) {
   document.getElementById("inp-price").value       = config.priceNum;
   document.getElementById("inp-per").value         = config.perPerson;
   document.getElementById("pick-rule").textContent =
-    `🎟️ Cada persona elige ${config.perPerson} ${plural(config.perPerson, "número", "números")}`;
-  if (selected.length > config.perPerson) { selected = selected.slice(0, config.perPerson); buildGrid(); }
+    `🎟️ Cada participación incluye ${config.perPerson} ${plural(config.perPerson, "número", "números")}. Podés elegir varias participaciones.`;
+  if (selected.length > 100) { selected = selected.slice(0, 100); buildGrid(); }
   document.getElementById("inp-wa").value          = config.whatsapp;
   document.getElementById("inp-date").value        = config.date;
   document.getElementById("inp-payment-alias").value = config.paymentAlias;
@@ -262,8 +262,8 @@ function toggleNumber(num, btn) {
     selected = selected.filter(n => n !== num);
     btn.classList.remove("selected");
   } else {
-    if (selected.length >= config.perPerson) {
-      showToast(`⚠️ Solo puedes elegir ${config.perPerson} ${plural(config.perPerson, "número", "números")}`, "#e69c2f");
+    if (selected.length >= 100) {
+      showToast("⚠️ No podés elegir más de 100 números", "#e69c2f");
       return;
     }
     selected.push(num);
@@ -284,12 +284,15 @@ function updateActionPanel() {
   chips.innerHTML = selected.sort((a, b) => a - b).map(n =>
     `<span class="selected-chip">#${n < 10 ? "0" + n : n}</span>`
   ).join("");
-  total.textContent = formatMoney(config.priceNum);
-  const faltan = config.perPerson - selected.length;
-  document.getElementById("pick-counter").textContent = faltan > 0
-    ? `Elegiste ${selected.length} de ${config.perPerson} · te ${plural(faltan, "falta", "faltan")} ${faltan}`
-    : `✅ Listo: elegiste tus ${config.perPerson} ${plural(config.perPerson, "número", "números")}`;
-  document.getElementById("btn-wa").classList.toggle("disabled", faltan > 0);
+  total.textContent = formatMoney((selected.length / config.perPerson) * config.priceNum);
+  const valid = selected.length >= config.perPerson && selected.length % config.perPerson === 0;
+  const faltan = selected.length < config.perPerson
+    ? config.perPerson - selected.length
+    : (config.perPerson - (selected.length % config.perPerson)) % config.perPerson;
+  document.getElementById("pick-counter").textContent = valid
+    ? `✅ ${selected.length} números · ${selected.length / config.perPerson} ${plural(selected.length / config.perPerson, "participación", "participaciones")}`
+    : `Elegiste ${selected.length} · agregá ${faltan} ${plural(faltan, "número", "números")} para completar una participación`;
+  document.getElementById("btn-wa").classList.toggle("disabled", !valid);
 }
 
 // ============================================
@@ -299,8 +302,8 @@ document.getElementById("copy-payment-alias").addEventListener("click", () => { 
 
 window.sendWhatsApp = async function(e) {
   e.preventDefault();
-  if (selected.length !== config.perPerson) {
-    showToast(`⚠️ Debes elegir exactamente ${config.perPerson} ${plural(config.perPerson, "número", "números")}`, "#e69c2f");
+  if (selected.length < config.perPerson || selected.length % config.perPerson !== 0) {
+    showToast(`⚠️ Elegí números en grupos de ${config.perPerson} (2, 4, 6...)`, "#e69c2f");
     return;
   }
   const name = document.getElementById("buyer-name").value.trim();
@@ -326,7 +329,7 @@ window.sendWhatsApp = async function(e) {
   const waNumber = String(config.whatsapp || "").replace(/\D/g, "");
   if (!/^[1-9]\d{9,14}$/.test(waNumber)) { showToast("⚠️ Configurá tu WhatsApp en el panel", "#e69c2f"); return; }
   const nums  = selected.sort((a, b) => a - b).map(n => (n < 10 ? "0" + n : n)).join(", ");
-  const total = formatMoney(config.priceNum);
+  const total = formatMoney((selected.length / config.perPerson) * config.priceNum);
   const msg   =
     `¡Hola! 👋 Quiero reservar mi(s) número(s) para la *${config.title}*.\n\n` +
     `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\nTeléfono de contacto: *${phone}*\n💰 Total: *${total}*\n` +
@@ -802,7 +805,7 @@ window.generateFlyer = async function() {
 
   // ── 11. PASOS  y=1228/1264/1300
   const steps=[
-    ["① ",`Elige tus ${config.perPerson} ${plural(config.perPerson, "número favorito", "números favoritos")} en esta página`],
+    ["① ",`Elegí números en grupos de ${config.perPerson} en esta página`],
     ["② ","Escribe tu nombre y toca WhatsApp"],
     ["③ ","Realiza el pago y queda reservado"],
   ];
