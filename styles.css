@@ -452,7 +452,7 @@ footer { text-align: center; color: #445; font-size: 0.78rem; padding-top: 2rem;
 .edit-group select option { color: #111; }
 
 
-/* ===== Colaboradores ===== */
+/* ===== Vendedores ===== */
 .seller-banner { text-align: center; margin: 0 0 1rem; padding: 0.55rem 1rem; border-radius: 10px;
   background: rgba(212,175,55,0.12); border: 1px solid rgba(212,175,55,0.35); color: #EED282; font-weight: 600; font-size: 0.9rem; }
 .seller-panel { margin: 1.5rem 0; padding: 1.2rem; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(212,175,55,0.35); }
@@ -476,9 +476,4 @@ footer { text-align: center; color: #445; font-size: 0.78rem; padding-top: 2rem;
 .seller-add-row input { flex: 1 1 140px; }
 .seller-help { display: block; margin-top: 0.4rem; opacity: 0.6; font-size: 0.72rem; }
 
-.payment-alias[hidden] { display: none; }
-.payment-alias { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .75rem; margin: 0 0 1rem; padding: .8rem; border: 1px solid rgba(200,150,62,.45); border-radius: 10px; }
-.payment-alias span { overflow-wrap: anywhere; min-width: 0; color: var(--color-primario); }
-.payment-alias small { flex-basis: 100%; }
-.payment-alias small, .name-input-wrap small { color: #b6b6c5; }
-.payment-alias .btn-clear { margin: 0; width: auto; }
+.payment-alias[hidden]{display:none}.payment-alias{padding:1rem;margin:1rem 0;border:1px solid #c8963e;border-radius:12px;display:flex;flex-wrap:wrap;gap:.6rem}.payment-alias span{color:#c8963e;overflow-wrap:anywhere}.payment-alias small{flex-basis:100%}

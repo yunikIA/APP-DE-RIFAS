@@ -91,24 +91,16 @@
     <div class="selected-info" id="selectedChips"></div>
     <div class="pick-counter" id="pick-counter"></div>
     <div class="name-input-wrap">
-      <label for="buyer-name">Nombre y apellido (obligatorio)</label>
-      <input type="text" id="buyer-name" placeholder="Ej.: Ana Pérez" autocomplete="name" maxlength="100" required>
+      <label>Nombre y apellido (obligatorio)</label>
+      <input type="text" id="buyer-name" placeholder="Escribe tu nombre aquí..." autocomplete="name" required maxlength="100">
     </div>
-    <div class="name-input-wrap">
-      <label for="buyer-phone">Teléfono de contacto (obligatorio)</label>
-      <input type="tel" id="buyer-phone" placeholder="Ej.: 11 2345-6789" autocomplete="tel" maxlength="30" required>
-      <small>Tu teléfono se incluye en el mensaje de WhatsApp de la reserva.</small>
+    <div class="name-input-wrap"><label>Teléfono de contacto (obligatorio)</label><input type="tel" id="buyer-phone" placeholder="Ej.: 11 2345-6789" autocomplete="tel" required maxlength="30"><small>El teléfono se envía por WhatsApp.</small>
     </div>
     <div class="total-row">
       <span>Total a pagar</span>
       <strong id="total-display">$0.00</strong>
     </div>
-    <div class="payment-alias" id="payment-alias" hidden>
-      <strong>Alias para transferir</strong>
-      <span id="payment-alias-value"></span>
-      <button type="button" class="btn-clear" id="copy-payment-alias">Copiar alias</button>
-      <small>Reservá por WhatsApp y confirmá antes de transferir.</small>
-    </div>
+    <div class="payment-alias" id="payment-alias" hidden><strong>Alias para transferir</strong> <span id="payment-alias-value"></span> <button type="button" id="copy-payment-alias">Copiar alias</button><small>Confirmá por WhatsApp antes de transferir.</small></div>
     <a href="#" class="btn-whatsapp" id="btn-wa" onclick="sendWhatsApp(event)">
       <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
         <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
@@ -138,7 +130,7 @@
     <div class="participants-list" id="participantsList"></div>
   </div>
 
-  <!-- PANEL DEL COLABORADOR (solo con link con clave) -->
+  <!-- PANEL DEL VENDEDOR (solo con link con clave) -->
   <div class="seller-panel" id="seller-panel" style="display:none">
     <h3>📊 Mis reservas</h3>
     <div class="seller-stats" id="seller-stats"></div>
@@ -186,15 +178,12 @@
         <textarea id="inp-prize-desc" rows="3" placeholder="Describe el premio con detalles..."></textarea>
       </div>
       <div class="edit-group">
-        <label for="inp-wa">Tu WhatsApp para todas las reservas</label>
-        <input type="tel" id="inp-wa" placeholder="Código de país y número" autocomplete="tel">
+        <label>WhatsApp (sin + ni espacios)</label>
+        <input type="text" id="inp-wa" placeholder="593963117118">
       </div>
       <div class="edit-group">
-        <label for="inp-payment-alias">Alias para recibir transferencias</label>
-        <input type="text" id="inp-payment-alias" placeholder="Escribí tu alias" maxlength="64" autocapitalize="none" spellcheck="false">
-      </div>
-      <div class="edit-group">
-        <label>Fecha del sorteo</label>
+        <label>Alias para recibir transferencias</label><input type="text" id="inp-payment-alias" placeholder="Tu alias" maxlength="64">
+      </div><div class="edit-group"><label>Fecha del sorteo</label>
         <input type="text" id="inp-date" placeholder="Ej: 30 de abril 2025">
       </div>
       <div class="edit-group full">
@@ -202,9 +191,9 @@
         <div id="sellers-list" class="sellers-list"></div>
         <div class="seller-add-row">
           <input type="text" id="inp-seller-name" placeholder="Nombre del colaborador">
-          <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar colaborador</button>
+          <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar</button>
         </div>
-        <small class="seller-help">Cada colaborador tiene un enlace para compartir. Todas las reservas van a tu WhatsApp y el mensaje indica de parte de quién vienen.</small>
+        <small class="seller-help">Todas las reservas llegan a tu WhatsApp y el mensaje indica de parte de qué colaborador vienen.</small>
       </div>
     </div>
     <button class="btn-apply" onclick="applyConfig()">✅ Guardar configuración</button>
@@ -256,6 +245,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="script.js?v=whatsapp-central"></script>
+<script type="module" src="script.js?v=participacion-fija-2"></script>
 </body>
 </html>
