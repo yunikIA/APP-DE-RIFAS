@@ -2,7 +2,8 @@
 // FIREBASE
 // ============================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot, deleteField, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, deleteField, updateDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyClUxXr6CO9LM5YJwaN15T6sX7kYPGwAho",
@@ -15,6 +16,9 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db  = getFirestore(app);
+const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 const CONFIG_REF       = doc(db, "rifa", "config");
 const PARTICIPANTS_REF = doc(db, "rifa", "participants");
@@ -22,8 +26,10 @@ const PARTICIPANTS_REF = doc(db, "rifa", "participants");
 // ============================================
 // CREDENCIALES ADMIN
 // ============================================
-const ADMIN_USER = "root";
-const ADMIN_PASS = "00899Bryan";
+// Correos de Google que pueden administrar la rifa.
+// ⚠️ Cambia esto por tu correo. La seguridad real está en las reglas de
+// Firestore (firestore.rules); esto solo controla qué botones se muestran.
+const ADMIN_EMAILS = ["TU_CORREO@gmail.com"];
 let isAdmin = false;
 
 // ============================================
@@ -44,7 +50,7 @@ let selected = [];
 async function init() {
   const cfgSnap = await getDoc(CONFIG_REF);
   if (cfgSnap.exists()) applyConfigData(cfgSnap.data());
-  else saveConfigToFirebase();
+  // Si no existe, el admin la crea al guardar la configuración por primera vez.
 
   onSnapshot(PARTICIPANTS_REF, (snap) => {
     participants = snap.exists() ? snap.data() : {};
@@ -63,46 +69,61 @@ async function init() {
 // ============================================
 window.showLoginModal = function() {
   document.getElementById("login-modal").classList.add("visible");
-  document.getElementById("login-user").value = "";
-  document.getElementById("login-pass").value = "";
   document.getElementById("login-error").textContent = "";
-  setTimeout(() => document.getElementById("login-user").focus(), 100);
 };
 
 window.closeLoginModal = function() {
   document.getElementById("login-modal").classList.remove("visible");
 };
 
-window.doLogin = function() {
-  const u = document.getElementById("login-user").value.trim();
-  const p = document.getElementById("login-pass").value;
-  if (u === ADMIN_USER && p === ADMIN_PASS) {
-    isAdmin = true;
-    closeLoginModal();
-    document.getElementById("editPanel").setAttribute("open", "");
-    document.getElementById("admin-badge").classList.add("visible");
-    document.getElementById("flyer-export-wrap").style.display = "block";
-    showToast("✅ Sesión iniciada como admin");
-    renderParticipants();
-  } else {
-    document.getElementById("login-error").textContent = "Usuario o contraseña incorrectos";
-    document.getElementById("login-pass").value = "";
+window.doLogin = async function() {
+  const errEl = document.getElementById("login-error");
+  errEl.textContent = "";
+  try {
+    await signInWithPopup(auth, googleProvider);
+    // onAuthStateChanged se encarga del resto
+  } catch (err) {
+    if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
+    if (err.code === "auth/popup-blocked") errEl.textContent = "El navegador bloqueó la ventana. Permite popups e intenta de nuevo.";
+    else if (err.code === "auth/unauthorized-domain") errEl.textContent = "Este dominio no está autorizado en Firebase (Authentication → Settings → Authorized domains).";
+    else errEl.textContent = "No se pudo iniciar sesión con Google.";
+    console.error(err);
   }
 };
 
-window.doLogout = function() {
-  isAdmin = false;
-  document.getElementById("editPanel").removeAttribute("open");
-  document.getElementById("admin-badge").classList.remove("visible");
-  document.getElementById("flyer-export-wrap").style.display = "none";
-  renderParticipants();
+window.doLogout = async function() {
+  await signOut(auth);
   showToast("Sesión cerrada", "#667");
 };
 
-// Permitir Enter en el formulario de login
-window.loginKeydown = function(e) {
-  if (e.key === "Enter") doLogin();
-};
+function setAdminUI(on) {
+  isAdmin = on;
+  document.getElementById("admin-badge").classList.toggle("visible", on);
+  document.getElementById("flyer-export-wrap").style.display = on ? "block" : "none";
+  if (!on) {
+    document.getElementById("editPanel").removeAttribute("open");
+    document.getElementById("participantsPanel").classList.remove("visible");
+  }
+  renderParticipants();
+}
+
+// Mantiene la sesión aunque recargues la página
+onAuthStateChanged(auth, async (user) => {
+  if (!user) { setAdminUI(false); return; }
+  if (user.emailVerified && ADMIN_EMAILS.includes(user.email)) {
+    const wasAdmin = isAdmin;
+    setAdminUI(true);
+    closeLoginModal();
+    if (!wasAdmin) {
+      document.getElementById("editPanel").setAttribute("open", "");
+      showToast("✅ Sesión iniciada: " + user.email);
+    }
+  } else {
+    await signOut(auth);
+    document.getElementById("login-error").textContent = user.email + " no tiene permiso de administrador.";
+    document.getElementById("login-modal").classList.add("visible");
+  }
+});
 
 // Interceptar clic en el summary del panel de config
 window.handleEditPanelClick = function(e) {
@@ -120,8 +141,8 @@ function applyConfigData(data) {
   config.priceNum = parseFloat(config.price.replace(/[^0-9.]/g, "")) || 2.00;
 
   document.getElementById("main-title").innerHTML =
-    config.emoji + " <span>" + config.title.split(" ")[0] + "</span> " +
-    config.title.split(" ").slice(1).join(" ");
+    esc(config.emoji) + " <span>" + esc(config.title.split(" ")[0]) + "</span> " +
+    esc(config.title.split(" ").slice(1).join(" "));
   document.getElementById("prize-emoji").textContent   = config.emoji;
   document.getElementById("prize-title").textContent   = config.prizeTitle;
   document.getElementById("prize-desc").textContent    = config.prizeDesc;
@@ -236,11 +257,35 @@ window.sendWhatsApp = async function(e) {
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
 
-  const updates = {};
-  selected.forEach(n => { updates[n] = name; });
-  await setDoc(PARTICIPANTS_REF, updates, { merge: true });
+  // Abrimos la pestaña ya (dentro del clic) para que el navegador no la bloquee
+  const waWin = window.open("", "_blank");
 
-  window.open(`https://wa.me/${config.whatsapp}?text=${encodeURIComponent(msg)}`, "_blank");
+  // Transacción: si alguien tomó un número un segundo antes, no se pisa
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(PARTICIPANTS_REF);
+      const current = snap.exists() ? snap.data() : {};
+      const tomados = selected.filter(n => current[n]);
+      if (tomados.length) throw new Error("TAKEN");
+      const updates = {};
+      selected.forEach(n => { updates[n] = name; });
+      tx.set(PARTICIPANTS_REF, updates, { merge: true });
+    });
+  } catch (err) {
+    if (waWin) waWin.close();
+    if (err.message === "TAKEN") {
+      showToast("⚠️ Alguien tomó uno de esos números. Elige otros.", "#e69c2f");
+      selected = selected.filter(n => !participants[n]);
+      buildGrid(); updateActionPanel();
+    } else {
+      console.error(err);
+      showToast("❌ No se pudo reservar. Intenta de nuevo.", "#d33");
+    }
+    return;
+  }
+
+  const waUrl = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(msg)}`;
+  if (waWin) waWin.location.href = waUrl; else window.location.href = waUrl;
   showToast("✅ ¡Reserva enviada! Revisa WhatsApp");
   selected = [];
   document.getElementById("buyer-name").value = "";
@@ -260,6 +305,10 @@ window.clearSelection = function() {
   selected = []; buildGrid(); updateActionPanel();
 };
 
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
 // ============================================
 // ADMIN - PARTICIPANTES
 // ============================================
@@ -278,7 +327,7 @@ function renderParticipants() {
   list.innerHTML = keys.sort((a, b) => +a - +b).map(n => `
     <div class="participant-item">
       <span class="p-num">#${+n < 10 ? "0" + n : n}</span>
-      <span class="p-name">${participants[n]}</span>
+      <span class="p-name">${esc(participants[n])}</span>
       ${isAdmin ? `<button class="p-del" onclick="removeParticipant(${n})" title="Liberar número">✕</button>` : ""}
     </div>
   `).join("");

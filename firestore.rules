@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'TU_CORREO@gmail.com';
+    }
+
+    // Configuración de la rifa: todos leen, solo el admin escribe
+    match /rifa/config {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Participantes: todos leen. El público solo puede AGREGAR números nuevos
+    // (no editar ni borrar los existentes). El admin puede todo.
+    match /rifa/participants {
+      allow read: if true;
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (request.resource.data.diff(resource.data).changedKeys().size() == 0
+            && request.resource.data.diff(resource.data).removedKeys().size() == 0);
+      allow delete: if isAdmin();
+    }
+  }
+}
