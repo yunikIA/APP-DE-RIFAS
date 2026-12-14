@@ -15,12 +15,12 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db  = getFirestore(app);
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-const CONFIG_REF = doc(db, "rifa", "config");
+const CONFIG_REF       = doc(db, "rifa", "config");
 const PARTICIPANTS_REF = doc(db, "rifa", "participants");
 
 // ============================================
@@ -29,7 +29,7 @@ const PARTICIPANTS_REF = doc(db, "rifa", "participants");
 // Correos de Google que pueden administrar la rifa.
 // ⚠️ Cambia esto por tu correo. La seguridad real está en las reglas de
 // Firestore (firestore.rules); esto solo controla qué botones se muestran.
-const ADMIN_EMAILS = ["yunik.arg@gmail.com"];
+const ADMIN_EMAILS = ["TU_CORREO@gmail.com"];
 let isAdmin = false;
 
 // ============================================
@@ -38,9 +38,21 @@ let isAdmin = false;
 let config = {
   title: "Rifa Solidaria", emoji: "🎁",
   prizeTitle: "Nombre del Premio", prizeDesc: "",
-  price: "$2.00", priceNum: 2.00,
+  currency: "$", priceValue: 1000, price: "$1000", priceNum: 1000,
+  perPerson: 2,
   whatsapp: "593963117118", date: "",
 };
+// Formatea un monto con la moneda configurada (ej: $1.500 · US$2 · $2,50)
+function formatMoney(n) {
+  const v = Number(n) || 0;
+  const hasDec = Math.round(v * 100) % 100 !== 0;
+  return config.currency + v.toLocaleString("es-AR", {
+    minimumFractionDigits: hasDec ? 2 : 0, maximumFractionDigits: 2
+  });
+}
+
+function plural(n, one, many) { return n === 1 ? one : many; }
+
 let participants = {};
 let selected = [];
 
@@ -67,16 +79,16 @@ async function init() {
 // ============================================
 // LOGIN ADMIN
 // ============================================
-window.showLoginModal = function () {
+window.showLoginModal = function() {
   document.getElementById("login-modal").classList.add("visible");
   document.getElementById("login-error").textContent = "";
 };
 
-window.closeLoginModal = function () {
+window.closeLoginModal = function() {
   document.getElementById("login-modal").classList.remove("visible");
 };
 
-window.doLogin = async function () {
+window.doLogin = async function() {
   const errEl = document.getElementById("login-error");
   errEl.textContent = "";
   try {
@@ -91,7 +103,7 @@ window.doLogin = async function () {
   }
 };
 
-window.doLogout = async function () {
+window.doLogout = async function() {
   await signOut(auth);
   showToast("Sesión cerrada", "#667");
 };
@@ -126,7 +138,7 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // Interceptar clic en el summary del panel de config
-window.handleEditPanelClick = function (e) {
+window.handleEditPanelClick = function(e) {
   if (!isAdmin) {
     e.preventDefault();
     showLoginModal();
@@ -138,24 +150,41 @@ window.handleEditPanelClick = function (e) {
 // ============================================
 function applyConfigData(data) {
   config = { ...config, ...data };
-  config.priceNum = parseFloat(config.price.replace(/[^0-9.]/g, "")) || 2.00;
+  // Compatibilidad con la config vieja (price era texto, ej "$2.00")
+  if (typeof data.priceValue !== "number") {
+    const old = String(data.price ?? "");
+    const parsed = parseFloat(old.replace(/[^0-9.]/g, ""));
+    if (!isNaN(parsed)) config.priceValue = parsed;
+    const sym = old.match(/^[^\d\s.,-]+/);
+    if (sym) config.currency = sym[0];
+  }
+  config.priceNum  = Number(config.priceValue) || 0;
+  config.perPerson = Math.max(1, parseInt(config.perPerson) || 2);
+  config.price     = formatMoney(config.priceNum);
 
   document.getElementById("main-title").innerHTML =
     esc(config.emoji) + " <span>" + esc(config.title.split(" ")[0]) + "</span> " +
     esc(config.title.split(" ").slice(1).join(" "));
-  document.getElementById("prize-emoji").textContent = config.emoji;
-  document.getElementById("prize-title").textContent = config.prizeTitle;
-  document.getElementById("prize-desc").textContent = config.prizeDesc;
+  document.getElementById("prize-emoji").textContent   = config.emoji;
+  document.getElementById("prize-title").textContent   = config.prizeTitle;
+  document.getElementById("prize-desc").textContent    = config.prizeDesc;
   document.getElementById("price-display").textContent = config.price;
   document.title = config.title;
 
-  document.getElementById("inp-title").value = config.title;
-  document.getElementById("inp-emoji").value = config.emoji;
+  document.getElementById("inp-title").value       = config.title;
+  document.getElementById("inp-emoji").value       = config.emoji;
   document.getElementById("inp-prize-title").value = config.prizeTitle;
-  document.getElementById("inp-prize-desc").value = config.prizeDesc;
-  document.getElementById("inp-price").value = config.price;
-  document.getElementById("inp-wa").value = config.whatsapp;
-  document.getElementById("inp-date").value = config.date;
+  document.getElementById("inp-prize-desc").value  = config.prizeDesc;
+  const curSel = document.getElementById("inp-currency");
+  if (![...curSel.options].some(o => o.value === config.currency)) curSel.add(new Option(config.currency, config.currency));
+  curSel.value = config.currency;
+  document.getElementById("inp-price").value       = config.priceNum;
+  document.getElementById("inp-per").value         = config.perPerson;
+  document.getElementById("pick-rule").textContent =
+    `🎟️ Cada persona elige ${config.perPerson} ${plural(config.perPerson, "número", "números")}`;
+  if (selected.length > config.perPerson) { selected = selected.slice(0, config.perPerson); buildGrid(); }
+  document.getElementById("inp-wa").value          = config.whatsapp;
+  document.getElementById("inp-date").value        = config.date;
 
   updateActionPanel();
 }
@@ -164,16 +193,21 @@ async function saveConfigToFirebase() {
   await setDoc(CONFIG_REF, config);
 }
 
-window.applyConfig = async function () {
+window.applyConfig = async function() {
   if (!isAdmin) { showLoginModal(); return; }
-  config.title = document.getElementById("inp-title").value || "Rifa Solidaria";
-  config.emoji = document.getElementById("inp-emoji").value || "🎁";
+  config.title      = document.getElementById("inp-title").value      || "Rifa Solidaria";
+  config.emoji      = document.getElementById("inp-emoji").value      || "🎁";
   config.prizeTitle = document.getElementById("inp-prize-title").value || "Premio";
-  config.prizeDesc = document.getElementById("inp-prize-desc").value;
-  config.price = document.getElementById("inp-price").value || "$2.00";
-  config.whatsapp = document.getElementById("inp-wa").value.replace(/\D/g, "");
-  config.date = document.getElementById("inp-date").value;
-  config.priceNum = parseFloat(config.price.replace(/[^0-9.]/g, "")) || 2.00;
+  config.prizeDesc  = document.getElementById("inp-prize-desc").value;
+  const pv = parseFloat(String(document.getElementById("inp-price").value).replace(",", "."));
+  if (isNaN(pv) || pv < 0) { showToast("⚠️ Escribe un precio válido", "#e69c2f"); return; }
+  config.currency   = document.getElementById("inp-currency").value || "$";
+  config.priceValue = pv;
+  config.perPerson  = Math.min(100, Math.max(1, parseInt(document.getElementById("inp-per").value) || 2));
+  config.whatsapp   = document.getElementById("inp-wa").value.replace(/\D/g, "");
+  config.date       = document.getElementById("inp-date").value;
+  config.priceNum   = pv;
+  config.price      = formatMoney(pv);
   await saveConfigToFirebase();
   document.getElementById("editPanel").removeAttribute("open");
   showToast("✅ Configuración guardada para todos");
@@ -207,6 +241,10 @@ function toggleNumber(num, btn) {
     selected = selected.filter(n => n !== num);
     btn.classList.remove("selected");
   } else {
+    if (selected.length >= config.perPerson) {
+      showToast(`⚠️ Solo puedes elegir ${config.perPerson} ${plural(config.perPerson, "número", "números")}`, "#e69c2f");
+      return;
+    }
     selected.push(num);
     btn.classList.add("selected");
   }
@@ -225,14 +263,23 @@ function updateActionPanel() {
   chips.innerHTML = selected.sort((a, b) => a - b).map(n =>
     `<span class="selected-chip">#${n < 10 ? "0" + n : n}</span>`
   ).join("");
-  total.textContent = "$" + (config.priceNum * selected.length).toFixed(2);
+  total.textContent = formatMoney(config.priceNum * selected.length);
+  const faltan = config.perPerson - selected.length;
+  document.getElementById("pick-counter").textContent = faltan > 0
+    ? `Elegiste ${selected.length} de ${config.perPerson} · te ${plural(faltan, "falta", "faltan")} ${faltan}`
+    : `✅ Listo: elegiste tus ${config.perPerson} ${plural(config.perPerson, "número", "números")}`;
+  document.getElementById("btn-wa").classList.toggle("disabled", faltan > 0);
 }
 
 // ============================================
 // WHATSAPP
 // ============================================
-window.sendWhatsApp = async function (e) {
+window.sendWhatsApp = async function(e) {
   e.preventDefault();
+  if (selected.length !== config.perPerson) {
+    showToast(`⚠️ Debes elegir exactamente ${config.perPerson} ${plural(config.perPerson, "número", "números")}`, "#e69c2f");
+    return;
+  }
   const name = document.getElementById("buyer-name").value.trim();
   if (!name) {
     showToast("⚠️ Escribe tu nombre primero", "#e69c2f");
@@ -248,11 +295,11 @@ window.sendWhatsApp = async function (e) {
     buildGrid(); updateActionPanel(); return;
   }
 
-  const nums = selected.sort((a, b) => a - b).map(n => (n < 10 ? "0" + n : n)).join(", ");
-  const total = (config.priceNum * selected.length).toFixed(2);
-  const msg =
+  const nums  = selected.sort((a, b) => a - b).map(n => (n < 10 ? "0" + n : n)).join(", ");
+  const total = formatMoney(config.priceNum * selected.length);
+  const msg   =
     `¡Hola! 👋 Quiero reservar mi(s) número(s) para la *${config.title}*.\n\n` +
-    `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\n💰 Total: *$${total}*\n` +
+    `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\n💰 Total: *${total}*\n` +
     `🎁 Premio: *${config.prizeTitle}*\n` +
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
@@ -301,18 +348,18 @@ function updateProgress() {
   document.getElementById("progress-fill").style.width = sold + "%";
 }
 
-window.clearSelection = function () {
+window.clearSelection = function() {
   selected = []; buildGrid(); updateActionPanel();
 };
 
 function esc(str) {
-  return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 }
 
 // ============================================
 // ADMIN - PARTICIPANTES
 // ============================================
-window.toggleAdmin = function () {
+window.toggleAdmin = function() {
   if (!isAdmin) { showLoginModal(); return; }
   document.getElementById("participantsPanel").classList.toggle("visible");
 };
@@ -333,14 +380,14 @@ function renderParticipants() {
   `).join("");
 }
 
-window.removeParticipant = async function (n) {
+window.removeParticipant = async function(n) {
   if (!isAdmin) { showLoginModal(); return; }
   if (!confirm(`¿Liberar el número ${n} (${participants[n]})?`)) return;
   await updateDoc(PARTICIPANTS_REF, { [n]: deleteField() });
   showToast("Número #" + n + " liberado");
 };
 
-window.resetAll = async function () {
+window.resetAll = async function() {
   if (!isAdmin) { showLoginModal(); return; }
   if (!confirm("⚠️ ¿Reiniciar toda la rifa? Se borrarán todos los participantes.")) return;
   await setDoc(PARTICIPANTS_REF, {});
@@ -365,32 +412,32 @@ init();
 // ============================================
 
 let flyerPhotoDataUrl = null;
-let flyerPhotoPos = "top-right";
-let flyerCropX = 0;
-let flyerCropY = 0;
-let flyerCropSize = 0;
-let _cropImg = null;
-let _dragging = false;
-let _dragStartX = 0, _dragStartY = 0;
-let _cropStartX = 0, _cropStartY = 0;
+let flyerPhotoPos     = "top-right";
+let flyerCropX        = 0;
+let flyerCropY        = 0;
+let flyerCropSize     = 0;
+let _cropImg          = null;
+let _dragging         = false;
+let _dragStartX       = 0, _dragStartY = 0;
+let _cropStartX       = 0, _cropStartY = 0;
 const CROP_CANVAS_SIZE = 260;
 
-window.setFlyerPos = function (btn) {
+window.setFlyerPos = function(btn) {
   document.querySelectorAll(".flyer-pos-btn").forEach(b => b.classList.remove("active"));
   btn.classList.add("active");
   flyerPhotoPos = btn.dataset.pos;
 };
 
-window.openFlyerModal = function () {
+window.openFlyerModal = function() {
   if (!isAdmin) { showLoginModal(); return; }
   document.getElementById("flyer-modal").classList.add("visible");
 };
 
-window.closeFlyerModal = function () {
+window.closeFlyerModal = function() {
   document.getElementById("flyer-modal").classList.remove("visible");
 };
 
-window.flyerPhotoChange = function (input) {
+window.flyerPhotoChange = function(input) {
   const file = input.files[0];
   if (!file) return;
   const reader = new FileReader();
@@ -401,14 +448,14 @@ window.flyerPhotoChange = function (input) {
       _cropImg = img;
       const sq = Math.min(img.width, img.height);
       flyerCropSize = sq;
-      flyerCropX = (img.width - sq) / 2;
+      flyerCropX = (img.width  - sq) / 2;
       flyerCropY = (img.height - sq) / 2;
       renderCropPreview();
-      document.getElementById("flyer-no-photo").style.display = "flex";
-      document.getElementById("flyer-no-photo").style.display = "none";
+      document.getElementById("flyer-no-photo").style.display   = "flex";
+      document.getElementById("flyer-no-photo").style.display   = "none";
       document.getElementById("flyer-crop-canvas").style.display = "block";
-      document.getElementById("flyer-crop-hint").style.display = "block";
-      document.getElementById("flyer-photo-btns").style.display = "flex";
+      document.getElementById("flyer-crop-hint").style.display   = "block";
+      document.getElementById("flyer-photo-btns").style.display  = "flex";
     };
     img.src = e.target.result;
   };
@@ -417,45 +464,45 @@ window.flyerPhotoChange = function (input) {
 
 function renderCropPreview() {
   const canvas = document.getElementById("flyer-crop-canvas");
-  const size = CROP_CANVAS_SIZE;
+  const size   = CROP_CANVAS_SIZE;
   canvas.width = size; canvas.height = size;
-  const ctx2 = canvas.getContext("2d");
-  ctx2.clearRect(0, 0, size, size);
+  const ctx2   = canvas.getContext("2d");
+  ctx2.clearRect(0,0,size,size);
   ctx2.drawImage(_cropImg, flyerCropX, flyerCropY, flyerCropSize, flyerCropSize, 0, 0, size, size);
   // overlay fuera del círculo
   ctx2.save();
-  ctx2.beginPath(); ctx2.rect(0, 0, size, size);
-  ctx2.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2, true);
-  ctx2.fillStyle = "rgba(0,0,0,0.55)"; ctx2.fill(); ctx2.restore();
+  ctx2.beginPath(); ctx2.rect(0,0,size,size);
+  ctx2.arc(size/2,size/2,size/2,0,Math.PI*2,true);
+  ctx2.fillStyle="rgba(0,0,0,0.55)"; ctx2.fill(); ctx2.restore();
   // borde dorado
-  ctx2.beginPath(); ctx2.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
-  ctx2.strokeStyle = "#D4AF37"; ctx2.lineWidth = 3; ctx2.stroke();
+  ctx2.beginPath(); ctx2.arc(size/2,size/2,size/2-2,0,Math.PI*2);
+  ctx2.strokeStyle="#D4AF37"; ctx2.lineWidth=3; ctx2.stroke();
 }
 
 function initCropDrag() {
   const canvas = document.getElementById("flyer-crop-canvas");
-  function startDrag(cx, cy) { if (!_cropImg) return; _dragging = true; _dragStartX = cx; _dragStartY = cy; _cropStartX = flyerCropX; _cropStartY = flyerCropY; canvas.style.cursor = "grabbing"; }
-  function moveDrag(cx, cy) { if (!_dragging) return; const sc = flyerCropSize / CROP_CANVAS_SIZE; flyerCropX = Math.max(0, Math.min(_cropImg.width - flyerCropSize, _cropStartX - (cx - _dragStartX) * sc)); flyerCropY = Math.max(0, Math.min(_cropImg.height - flyerCropSize, _cropStartY - (cy - _dragStartY) * sc)); renderCropPreview(); }
-  function endDrag() { _dragging = false; canvas.style.cursor = "grab"; }
-  canvas.addEventListener("mousedown", e => { e.preventDefault(); startDrag(e.clientX, e.clientY); });
-  window.addEventListener("mousemove", e => moveDrag(e.clientX, e.clientY));
-  window.addEventListener("mouseup", endDrag);
-  canvas.addEventListener("touchstart", e => { e.preventDefault(); startDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
-  canvas.addEventListener("touchmove", e => { e.preventDefault(); moveDrag(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
-  canvas.addEventListener("touchend", endDrag);
+  function startDrag(cx,cy){ if(!_cropImg)return; _dragging=true; _dragStartX=cx; _dragStartY=cy; _cropStartX=flyerCropX; _cropStartY=flyerCropY; canvas.style.cursor="grabbing"; }
+  function moveDrag(cx,cy){ if(!_dragging)return; const sc=flyerCropSize/CROP_CANVAS_SIZE; flyerCropX=Math.max(0,Math.min(_cropImg.width-flyerCropSize,_cropStartX-(cx-_dragStartX)*sc)); flyerCropY=Math.max(0,Math.min(_cropImg.height-flyerCropSize,_cropStartY-(cy-_dragStartY)*sc)); renderCropPreview(); }
+  function endDrag(){ _dragging=false; canvas.style.cursor="grab"; }
+  canvas.addEventListener("mousedown",  e=>{e.preventDefault();startDrag(e.clientX,e.clientY);});
+  window.addEventListener("mousemove",  e=>moveDrag(e.clientX,e.clientY));
+  window.addEventListener("mouseup",    endDrag);
+  canvas.addEventListener("touchstart", e=>{e.preventDefault();startDrag(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+  canvas.addEventListener("touchmove",  e=>{e.preventDefault();moveDrag(e.touches[0].clientX,e.touches[0].clientY);},{passive:false});
+  canvas.addEventListener("touchend",   endDrag);
 }
 initCropDrag();
 
-window.clearFlyerPhoto = function () {
-  flyerPhotoDataUrl = null; _cropImg = null;
-  document.getElementById("flyer-no-photo").style.display = "flex";
-  document.getElementById("flyer-crop-canvas").style.display = "none";
-  document.getElementById("flyer-crop-hint").style.display = "none";
-  document.getElementById("flyer-photo-btns").style.display = "none";
+window.clearFlyerPhoto = function() {
+  flyerPhotoDataUrl=null; _cropImg=null;
+  document.getElementById("flyer-no-photo").style.display    = "flex";
+  document.getElementById("flyer-crop-canvas").style.display  = "none";
+  document.getElementById("flyer-crop-hint").style.display    = "none";
+  document.getElementById("flyer-photo-btns").style.display   = "none";
   document.getElementById("flyer-photo-input").value = "";
 };
 
-window.generateFlyer = async function () {
+window.generateFlyer = async function() {
   const btn = document.getElementById("btn-generate-flyer");
   btn.textContent = "⏳ Generando...";
   btn.disabled = true;
@@ -493,88 +540,88 @@ window.generateFlyer = async function () {
   // y=1680 FOTO  cy=1780 (espacio libre hasta borde 1890)
   // ════════════════════════════════════════════
 
-  const W = 1080, H = 1920;
-  const canvas = document.createElement("canvas");
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const W=1080, H=1920;
+  const canvas=document.createElement("canvas");
+  canvas.width=W; canvas.height=H;
+  const ctx=canvas.getContext("2d");
 
-  const GOLD = "#D4AF37", GOLD_L = "#EED282", GOLD_D = "#6E520E", GOLD_M = "#AA8228";
-  const WHITE = "#FFF", CREAM = "#F2E6C8", MUTED = "#948870", DKBOX = "#0E0E20", GREEN = "#19A94B";
+  const GOLD="#D4AF37",GOLD_L="#EED282",GOLD_D="#6E520E",GOLD_M="#AA8228";
+  const WHITE="#FFF",CREAM="#F2E6C8",MUTED="#948870",DKBOX="#0E0E20",GREEN="#19A94B";
 
   // FONDO
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#08080F"); bg.addColorStop(1, "#141426");
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,"#08080F"); bg.addColorStop(1,"#141426");
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
 
   // GLOW SUPERIOR
-  const g1 = ctx.createRadialGradient(W / 2, -60, 0, W / 2, -60, 600);
-  g1.addColorStop(0, "rgba(210,160,50,0.5)"); g1.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+  const g1=ctx.createRadialGradient(W/2,-60,0,W/2,-60,600);
+  g1.addColorStop(0,"rgba(210,160,50,0.5)"); g1.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g1; ctx.fillRect(0,0,W,H);
 
   // ESTRELLAS
-  const stars = [[110, 65], [330, 42], [710, 80], [890, 38], [195, 150], [800, 115], [460, 22], [1015, 155], [52, 185], [1042, 62]];
-  ctx.fillStyle = "rgba(255,248,210,0.4)";
-  for (const [sx, sy] of stars) { ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill(); }
+  const stars=[[110,65],[330,42],[710,80],[890,38],[195,150],[800,115],[460,22],[1015,155],[52,185],[1042,62]];
+  ctx.fillStyle="rgba(255,248,210,0.4)";
+  for(const[sx,sy]of stars){ctx.beginPath();ctx.arc(sx,sy,1.5,0,Math.PI*2);ctx.fill();}
 
   // BORDES
-  ctx.strokeStyle = GOLD_M; ctx.lineWidth = 1; ctx.strokeRect(22, 22, W - 44, H - 44);
-  ctx.strokeStyle = GOLD_D; ctx.lineWidth = 1; ctx.strokeRect(30, 30, W - 60, H - 60);
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
-  for (const [x, y, dx, dy] of [[40, 40, 1, 1], [W - 40, 40, -1, 1], [40, H - 40, 1, -1], [W - 40, H - 40, -1, -1]]) {
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx * 22, y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + dy * 22); ctx.stroke();
+  ctx.strokeStyle=GOLD_M; ctx.lineWidth=1; ctx.strokeRect(22,22,W-44,H-44);
+  ctx.strokeStyle=GOLD_D; ctx.lineWidth=1; ctx.strokeRect(30,30,W-60,H-60);
+  ctx.strokeStyle=GOLD;   ctx.lineWidth=2;
+  for(const[x,y,dx,dy]of[[40,40,1,1],[W-40,40,-1,1],[40,H-40,1,-1],[W-40,H-40,-1,-1]]){
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*22,y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+dy*22);ctx.stroke();
   }
 
   // HELPERS
-  function ctext(text, y, font, color, shadow = true) {
-    ctx.font = font; ctx.textAlign = "center";
-    if (shadow) { ctx.fillStyle = "rgba(0,0,0,0.8)"; ctx.fillText(text, W / 2 + 2, y + 3); }
-    ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
+  function ctext(text,y,font,color,shadow=true){
+    ctx.font=font; ctx.textAlign="center";
+    if(shadow){ctx.fillStyle="rgba(0,0,0,0.8)";ctx.fillText(text,W/2+2,y+3);}
+    ctx.fillStyle=color; ctx.fillText(text,W/2,y);
   }
-  function divline(y, span = 500) {
-    ctx.strokeStyle = GOLD_D; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(W / 2 - span / 2, y); ctx.lineTo(W / 2 + span / 2, y); ctx.stroke();
-    ctx.fillStyle = GOLD_M;
-    ctx.beginPath(); ctx.moveTo(W / 2, y - 5); ctx.lineTo(W / 2 + 5, y); ctx.lineTo(W / 2, y + 5); ctx.lineTo(W / 2 - 5, y); ctx.closePath(); ctx.fill();
+  function divline(y,span=500){
+    ctx.strokeStyle=GOLD_D; ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(W/2-span/2,y);ctx.lineTo(W/2+span/2,y);ctx.stroke();
+    ctx.fillStyle=GOLD_M;
+    ctx.beginPath();ctx.moveTo(W/2,y-5);ctx.lineTo(W/2+5,y);ctx.lineTo(W/2,y+5);ctx.lineTo(W/2-5,y);ctx.closePath();ctx.fill();
   }
-  function rrect(x, y, w, h, r, fill, stroke, lw = 1) {
+  function rrect(x,y,w,h,r,fill,stroke,lw=1){
     ctx.beginPath();
-    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.arcTo(x+w,y,x+w,y+r,r);
+    ctx.lineTo(x+w,y+h-r);ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+    ctx.lineTo(x+r,y+h);ctx.arcTo(x,y+h,x,y+h-r,r);
+    ctx.lineTo(x,y+r);ctx.arcTo(x,y,x+r,y,r);ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}
   }
 
   // ── 1. BADGE  y=55
-  const badge = "✦   RIFA SOLIDARIA   ✦";
-  ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center";
-  const bw = ctx.measureText(badge).width + 52;
-  rrect((W - bw) / 2, 55, bw, 36, 18, "#8A661A", GOLD_L, 1);
-  ctx.fillStyle = "#0C0800"; ctx.fillText(badge, W / 2, 79);
+  const badge="✦   RIFA SOLIDARIA   ✦";
+  ctx.font="bold 22px sans-serif"; ctx.textAlign="center";
+  const bw=ctx.measureText(badge).width+52;
+  rrect((W-bw)/2,55,bw,36,18,"#8A661A",GOLD_L,1);
+  ctx.fillStyle="#0C0800"; ctx.fillText(badge,W/2,79);
 
   // ── 2. TÍTULO  y=110→200
   ctext(config.title, 196, "bold 80px Georgia,serif", GOLD_L);
 
   // ── 3. DIVIDER  y=220
-  divline(220, 540);
+  divline(220,540);
 
   // ── 4. PRIZE BOX  y=240→460
-  rrect(56, 240, W - 112, 220, 20, DKBOX, "#A87C2A", 1);
-  const pg = ctx.createRadialGradient(W / 2, 240, 0, W / 2, 240, 200);
-  pg.addColorStop(0, "rgba(200,148,50,0.1)"); pg.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = pg; ctx.fillRect(56, 240, W - 112, 220);
-  ctext("P  R  E  M  I  O", 264, "bold 22px sans-serif", GOLD, false);
-  ctext(config.prizeTitle, 306, "bold 36px sans-serif", WHITE);
-  ctext(config.prizeDesc || "", 346, "27px sans-serif", MUTED);
-  ctx.strokeStyle = GOLD_D; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(W / 2 - 80, 368); ctx.lineTo(W / 2 + 80, 368); ctx.stroke();
-  ctext(config.price, 436, "bold 66px Georgia,serif", GOLD_L);
-  ctext("por número", 456, "26px sans-serif", MUTED);
+  rrect(56,240,W-112,220,20,DKBOX,"#A87C2A",1);
+  const pg=ctx.createRadialGradient(W/2,240,0,W/2,240,200);
+  pg.addColorStop(0,"rgba(200,148,50,0.1)");pg.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=pg; ctx.fillRect(56,240,W-112,220);
+  ctext("P  R  E  M  I  O",             264, "bold 22px sans-serif", GOLD,  false);
+  ctext(config.prizeTitle,               306, "bold 36px sans-serif", WHITE);
+  ctext(config.prizeDesc||"",            346, "27px sans-serif",      MUTED);
+  ctx.strokeStyle=GOLD_D; ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(W/2-80,368);ctx.lineTo(W/2+80,368);ctx.stroke();
+  ctext(config.price,                    436, "bold 66px Georgia,serif", GOLD_L);
+  ctext("por número",                    456, "26px sans-serif",      MUTED);
 
   // ── 5. DIVIDER  y=478
-  divline(478, 540);
+  divline(478,540);
 
   // ── 6. "100 NÚMEROS"  y=498
   ctext("— 100 números disponibles —", 498, "26px sans-serif", MUTED, false);
@@ -582,116 +629,116 @@ window.generateFlyer = async function () {
   // ── 7. GRILLA  y=522  10 cols × 10 filas  cel=96×56 gap=5
   // ancho = 10*96 + 9*5 = 960+45 = 1005  padX=(1080-1005)/2=37
   // alto  = 10*56 + 9*5 = 560+45 = 605   fin=522+605=1127
-  const GCW = 96, GCH = 56, GGAP = 5, GCOLS = 10;
-  const GX0 = Math.round((W - (GCOLS * GCW + (GCOLS - 1) * GGAP)) / 2);
-  const sold = Object.keys(participants);
-  for (let idx = 0; idx < 100; idx++) {
-    const num = String(idx + 1).padStart(2, "0");
-    const row = Math.floor(idx / GCOLS), col = idx % GCOLS;
-    const nx = GX0 + col * (GCW + GGAP), ny = 522 + row * (GCH + GGAP);
-    const taken = !!participants[idx + 1];
-    rrect(nx, ny, GCW, GCH, 8,
-      taken ? "#2a1a4a" : (idx % 2 === 0 ? "#14142C" : "#0F0F22"),
-      taken ? "#6040A0" : "#41300C", 1);
-    ctx.fillStyle = taken ? "#9060E0" : "#967C44";
-    ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(num, nx + GCW / 2, ny + GCH - 14);
+  const GCW=96, GCH=56, GGAP=5, GCOLS=10;
+  const GX0=Math.round((W-(GCOLS*GCW+(GCOLS-1)*GGAP))/2);
+  const sold=Object.keys(participants);
+  for(let idx=0;idx<100;idx++){
+    const num=String(idx+1).padStart(2,"0");
+    const row=Math.floor(idx/GCOLS), col=idx%GCOLS;
+    const nx=GX0+col*(GCW+GGAP), ny=522+row*(GCH+GGAP);
+    const taken=!!participants[idx+1];
+    rrect(nx,ny,GCW,GCH,8,
+      taken?"#2a1a4a":(idx%2===0?"#14142C":"#0F0F22"),
+      taken?"#6040A0":"#41300C",1);
+    ctx.fillStyle=taken?"#9060E0":"#967C44";
+    ctx.font="bold 30px sans-serif"; ctx.textAlign="center";
+    ctx.fillText(num, nx+GCW/2, ny+GCH-14);
   }
   // fin real: ny_last=522+9*(56+5)=522+549=1071, +56=1127 ✓
 
   // ── 8. CONTADOR  y=1148
-  ctext(`${sold.length} reservados  ·  ${100 - sold.length} disponibles`, 1148, "26px sans-serif", MUTED, false);
+  ctext(`${sold.length} reservados  ·  ${100-sold.length} disponibles`, 1148, "26px sans-serif", MUTED, false);
 
   // ── 9. DIVIDER  y=1174
-  divline(1174, 500);
+  divline(1174,500);
 
   // ── 10. "¿CÓMO PARTICIPAR?"  y=1196
   ctext("¿ C Ó M O   P A R T I C I P A R ?", 1196, "bold 22px sans-serif", GOLD, false);
 
   // ── 11. PASOS  y=1228/1264/1300
-  const steps = [
-    ["① ", "Elige tu número favorito en esta página"],
-    ["② ", "Escribe tu nombre y toca WhatsApp"],
-    ["③ ", "Realiza el pago y queda reservado"],
+  const steps=[
+    ["① ",`Elige tus ${config.perPerson} ${plural(config.perPerson, "número favorito", "números favoritos")} en esta página`],
+    ["② ","Escribe tu nombre y toca WhatsApp"],
+    ["③ ","Realiza el pago y queda reservado"],
   ];
-  let sy = 1228;
-  for (const [n, t] of steps) {
-    ctx.font = "28px sans-serif"; ctx.textAlign = "center";
-    const nw = ctx.measureText(n).width, tw = ctx.measureText(n + t).width;
-    const sx2 = (W - tw) / 2;
-    ctx.fillStyle = GOLD; ctx.textAlign = "left"; ctx.fillText(n, sx2, sy);
-    ctx.fillStyle = CREAM; ctx.fillText(t, sx2 + nw, sy);
-    sy += 36;
+  let sy=1228;
+  for(const[n,t]of steps){
+    ctx.font="28px sans-serif"; ctx.textAlign="center";
+    const nw=ctx.measureText(n).width, tw=ctx.measureText(n+t).width;
+    const sx2=(W-tw)/2;
+    ctx.fillStyle=GOLD;  ctx.textAlign="left"; ctx.fillText(n,sx2,sy);
+    ctx.fillStyle=CREAM; ctx.fillText(t,sx2+nw,sy);
+    sy+=36;
   }
   // fin pasos ≈ 1300+30=1330
 
   // ── 12. DIVIDER  y=1354
-  divline(1354, 500);
+  divline(1354,500);
 
   // ── 13. SORTEO BOX  y=1376→1472  h=96
-  rrect(120, 1376, W - 240, 96, 16, DKBOX, GOLD_D, 1);
-  ctext("S O R T E O", 1402, "bold 22px sans-serif", GOLD, false);
-  ctext(config.date || "Fecha por confirmar", 1448, "36px sans-serif", CREAM);
+  rrect(120,1376,W-240,96,16,DKBOX,GOLD_D,1);
+  ctext("S O R T E O",                     1402, "bold 22px sans-serif", GOLD,  false);
+  ctext(config.date||"Fecha por confirmar", 1448, "36px sans-serif",     CREAM);
 
   // ── 14. DIVIDER  y=1494
-  divline(1494, 500);
+  divline(1494,500);
 
   // ── 15. WA BUTTON  y=1518→1578  h=60
-  const waText = "Reservar  →  wa.me/" + config.whatsapp;
-  ctx.font = "28px sans-serif";
-  const waW = ctx.measureText(waText).width + 64, waX = (W - waW) / 2;
-  rrect(waX, 1518, waW, 60, 30, GREEN, "#0F783A", 2);
-  ctx.fillStyle = "rgba(0,40,10,0.5)"; ctx.textAlign = "left"; ctx.fillText(waText, waX + 33, 1557);
-  ctx.fillStyle = WHITE; ctx.fillText(waText, waX + 32, 1556);
+  const waText="Reservar  →  wa.me/"+config.whatsapp;
+  ctx.font="28px sans-serif";
+  const waW=ctx.measureText(waText).width+64, waX=(W-waW)/2;
+  rrect(waX,1518,waW,60,30,GREEN,"#0F783A",2);
+  ctx.fillStyle="rgba(0,40,10,0.5)"; ctx.textAlign="left"; ctx.fillText(waText,waX+33,1557);
+  ctx.fillStyle=WHITE; ctx.fillText(waText,waX+32,1556);
 
   // ── 16. ORNAMENTO  y=1616
-  ctx.strokeStyle = GOLD_D; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(80, 1616); ctx.lineTo(W - 80, 1616); ctx.stroke();
-  ctx.fillStyle = GOLD_M;
-  for (const ox of [W / 2 - 100, W / 2, W / 2 + 100]) {
-    ctx.beginPath(); ctx.moveTo(ox, 1611); ctx.lineTo(ox + 4, 1616); ctx.lineTo(ox, 1621); ctx.lineTo(ox - 4, 1616); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle=GOLD_D; ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(80,1616);ctx.lineTo(W-80,1616);ctx.stroke();
+  ctx.fillStyle=GOLD_M;
+  for(const ox of[W/2-100,W/2,W/2+100]){
+    ctx.beginPath();ctx.moveTo(ox,1611);ctx.lineTo(ox+4,1616);ctx.lineTo(ox,1621);ctx.lineTo(ox-4,1616);ctx.closePath();ctx.fill();
   }
 
   // ── 17. BOTTOM TEXT  y=1642
   ctext("Todos los números son únicos  ·  Hecho con ❤️", 1642, "26px sans-serif", MUTED, false);
 
   // ── 18. FOTO CIRCULAR  posiciones en zona libre y=1660→1890
-  if (flyerPhotoDataUrl) {
-    await new Promise(resolve => {
-      const img2 = new Image();
-      img2.onload = () => {
-        const cs = 200;
-        const pos = {
-          "top-right": { cpx: W - cs / 2 - 55, cpy: 1775 },
-          "top-left": { cpx: cs / 2 + 55, cpy: 1775 },
-          "bottom-right": { cpx: W - cs / 2 - 55, cpy: 1775 },
-          "bottom-left": { cpx: cs / 2 + 55, cpy: 1775 },
+  if(flyerPhotoDataUrl){
+    await new Promise(resolve=>{
+      const img2=new Image();
+      img2.onload=()=>{
+        const cs=200;
+        const pos={
+          "top-right":   {cpx:W-cs/2-55, cpy:1775},
+          "top-left":    {cpx:cs/2+55,   cpy:1775},
+          "bottom-right":{cpx:W-cs/2-55, cpy:1775},
+          "bottom-left": {cpx:cs/2+55,   cpy:1775},
         };
-        const { cpx, cpy } = pos[flyerPhotoPos] || pos["top-right"];
+        const{cpx,cpy}=pos[flyerPhotoPos]||pos["top-right"];
 
-        const pg2 = ctx.createRadialGradient(cpx, cpy, 0, cpx, cpy, cs * 0.8);
-        pg2.addColorStop(0, "rgba(212,175,55,0.3)"); pg2.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = pg2; ctx.beginPath(); ctx.arc(cpx, cpy, cs * 0.8, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(cpx, cpy, cs / 2 + 10, 0, Math.PI * 2); ctx.strokeStyle = GOLD_D; ctx.lineWidth = 1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(cpx, cpy, cs / 2 + 5, 0, Math.PI * 2); ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.stroke();
+        const pg2=ctx.createRadialGradient(cpx,cpy,0,cpx,cpy,cs*0.8);
+        pg2.addColorStop(0,"rgba(212,175,55,0.3)");pg2.addColorStop(1,"rgba(0,0,0,0)");
+        ctx.fillStyle=pg2;ctx.beginPath();ctx.arc(cpx,cpy,cs*0.8,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(cpx,cpy,cs/2+10,0,Math.PI*2);ctx.strokeStyle=GOLD_D;ctx.lineWidth=1;ctx.stroke();
+        ctx.beginPath();ctx.arc(cpx,cpy,cs/2+5, 0,Math.PI*2);ctx.strokeStyle=GOLD;  ctx.lineWidth=3;ctx.stroke();
         ctx.save();
-        ctx.beginPath(); ctx.arc(cpx, cpy, cs / 2, 0, Math.PI * 2); ctx.clip();
-        ctx.drawImage(img2, flyerCropX, flyerCropY, flyerCropSize, flyerCropSize, cpx - cs / 2, cpy - cs / 2, cs, cs);
+        ctx.beginPath();ctx.arc(cpx,cpy,cs/2,0,Math.PI*2);ctx.clip();
+        ctx.drawImage(img2,flyerCropX,flyerCropY,flyerCropSize,flyerCropSize,cpx-cs/2,cpy-cs/2,cs,cs);
         ctx.restore();
-        ctx.beginPath(); ctx.arc(cpx, cpy, cs / 2, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(238,210,130,0.5)"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath();ctx.arc(cpx,cpy,cs/2,0,Math.PI*2);
+        ctx.strokeStyle="rgba(238,210,130,0.5)";ctx.lineWidth=2;ctx.stroke();
         resolve();
       };
-      img2.src = flyerPhotoDataUrl;
+      img2.src=flyerPhotoDataUrl;
     });
   }
 
   // DESCARGAR
-  const link = document.createElement("a");
-  link.download = "flyer-rifa.png";
-  link.href = canvas.toDataURL("image/png");
+  const link=document.createElement("a");
+  link.download="flyer-rifa.png";
+  link.href=canvas.toDataURL("image/png");
   link.click();
-  btn.textContent = "⬇️ Descargar Flyer PNG";
-  btn.disabled = false;
+  btn.textContent="⬇️ Descargar Flyer PNG";
+  btn.disabled=false;
   showToast("✅ Flyer descargado");
 };
