@@ -30,7 +30,7 @@ const SELLER_SALES_REF = doc(db, "rifa", "sellerSales"); // { número: códigoVe
 // Correos de Google que pueden administrar la rifa.
 // ⚠️ Cambia esto por tu correo. La seguridad real está en las reglas de
 // Firestore (firestore.rules); esto solo controla qué botones se muestran.
-const ADMIN_EMAILS = ["TU_CORREO@gmail.com"];
+const ADMIN_EMAILS = ["yunik.arg@gmail.com"];
 let isAdmin = false;
 
 // ============================================
