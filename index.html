@@ -127,9 +127,9 @@
     <div class="participants-list" id="participantsList"></div>
   </div>
 
-  <!-- PANEL DEL VENDEDOR (solo con link con clave) -->
+  <!-- PANEL DEL COLABORADOR (solo con link con clave) -->
   <div class="seller-panel" id="seller-panel" style="display:none">
-    <h3>📊 Mis ventas</h3>
+    <h3>📊 Mis reservas</h3>
     <div class="seller-stats" id="seller-stats"></div>
     <div class="participants-list" id="seller-sales-list"></div>
   </div>
@@ -183,14 +183,14 @@
         <input type="text" id="inp-date" placeholder="Ej: 30 de abril 2025">
       </div>
       <div class="edit-group full">
-        <label>Vendedores (amigos que te ayudan a vender)</label>
+        <label>Colaboradores de la rifa</label>
         <div id="sellers-list" class="sellers-list"></div>
         <div class="seller-add-row">
-          <input type="text" id="inp-seller-name" placeholder="Nombre del vendedor">
+          <input type="text" id="inp-seller-name" placeholder="Nombre del colaborador">
           <input type="text" id="inp-seller-wa" placeholder="WhatsApp (opcional)">
-          <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar</button>
+          <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar colaborador</button>
         </div>
-        <small class="seller-help">Si le pones su WhatsApp, las reservas de su link le llegan a él. Si no, te llegan a ti.</small>
+        <small class="seller-help">Cada colaborador tiene un enlace para compartir. Si agregás su WhatsApp, los mensajes de reserva de ese enlace le llegan a esa persona. Si no, te llegan a vos.</small>
       </div>
     </div>
     <button class="btn-apply" onclick="applyConfig()">✅ Guardar configuración</button>

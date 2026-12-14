@@ -22,7 +22,7 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 
 const CONFIG_REF       = doc(db, "rifa", "config");
 const PARTICIPANTS_REF = doc(db, "rifa", "participants");
-const SELLER_SALES_REF = doc(db, "rifa", "sellerSales"); // { número: códigoVendedor }
+const SELLER_SALES_REF = doc(db, "rifa", "sellerSales"); // { número: códigoColaborador }
 
 // ============================================
 // CREDENCIALES ADMIN
@@ -58,7 +58,7 @@ function plural(n, one, many) { return n === 1 ? one : many; }
 let participants = {};
 let sellerSales = {};
 
-// Link de vendedor:  ?v=codigo  (compradores)   ?v=codigo&k=clave  (panel del vendedor)
+// Enlace de colaborador:  ?v=codigo  (compradores)   ?v=codigo&k=clave  (panel del colaborador)
 const urlParams  = new URLSearchParams(location.search);
 const sellerCode = (urlParams.get("v") || "").trim().toLowerCase();
 const sellerKey  = (urlParams.get("k") || "").trim();
@@ -320,7 +320,7 @@ window.sendWhatsApp = async function(e) {
     `¡Hola! 👋 Quiero reservar mi(s) número(s) para la *${config.title}*.\n\n` +
     `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\n💰 Total: *${total}*\n` +
     `🎁 Premio: *${config.prizeTitle}*\n` +
-    (seller ? `🤝 Vendedor: *${seller.name}*\n` : "") +
+    (seller ? `🤝 Colaborador: *${seller.name}*\n` : "") +
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
 
@@ -393,7 +393,7 @@ function renderParticipants() {
   const list = document.getElementById("participantsList");
   const keys = Object.keys(participants);
 
-  // Resumen por vendedor (solo admin)
+  // Resumen por colaborador (solo admin)
   const summary = document.getElementById("sellerSummary");
   if (isAdmin) {
     const counts = { "": 0 };
@@ -449,7 +449,7 @@ function showToast(msg, color = "#25D366") {
 }
 
 // ============================================
-// VENDEDORES
+// COLABORADORES
 // ============================================
 function slugify(t) {
   return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
@@ -477,8 +477,8 @@ window.addSeller = async function() {
   if (!isAdmin) { showLoginModal(); return; }
   const name = document.getElementById("inp-seller-name").value.trim();
   const wa   = document.getElementById("inp-seller-wa").value.replace(/\D/g, "");
-  if (!name) { showToast("⚠️ Escribe el nombre del vendedor", "#e69c2f"); return; }
-  const base = slugify(name) || "vendedor";
+  if (!name) { showToast("⚠️ Escribí el nombre del colaborador", "#e69c2f"); return; }
+  const base = slugify(name) || "colaborador";
   let code = base, i = 2;
   while ((config.sellers || []).some(x => x.code === code)) code = base + "-" + i++;
   const key = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
@@ -486,28 +486,28 @@ window.addSeller = async function() {
   await setDoc(CONFIG_REF, { sellers: config.sellers }, { merge: true });
   document.getElementById("inp-seller-name").value = "";
   document.getElementById("inp-seller-wa").value = "";
-  showToast("✅ Vendedor agregado: " + name);
+  showToast("✅ Colaborador agregado: " + name);
 };
 
 window.removeSeller = async function(code) {
   if (!isAdmin) { showLoginModal(); return; }
   const x = getSeller(code);
-  if (!x || !confirm(`¿Quitar a ${x.name}? Sus ventas ya hechas se mantienen, pero su link dejará de funcionar.`)) return;
+  if (!x || !confirm(`¿Quitar a ${x.name}? Las reservas registradas se mantienen, pero su enlace dejará de atribuirle nuevas reservas.`)) return;
   config.sellers = config.sellers.filter(v => v.code !== code);
   await setDoc(CONFIG_REF, { sellers: config.sellers }, { merge: true });
-  showToast("Vendedor quitado", "#667");
+  showToast("Colaborador quitado", "#667");
 };
 
 function renderSellers() {
   const box = document.getElementById("sellers-list");
   const list = config.sellers || [];
-  if (list.length === 0) { box.innerHTML = `<div class="empty-msg">Aún no agregaste vendedores.</div>`; return; }
+  if (list.length === 0) { box.innerHTML = `<div class="empty-msg">Todavía no agregaste colaboradores.</div>`; return; }
   box.innerHTML = list.map(x => `
     <div class="seller-item">
       <div class="seller-name">${esc(x.name)}${x.whatsapp ? ` <small>· ${esc(x.whatsapp)}</small>` : ""}</div>
       <div class="seller-actions">
-        <button type="button" onclick="copySellerLink('${x.code}', false)">🔗 Link compradores</button>
-        <button type="button" onclick="copySellerLink('${x.code}', true)">📊 Link vendedor</button>
+        <button type="button" onclick="copySellerLink('${x.code}', false)">🔗 Copiar enlace para compartir</button>
+        <button type="button" onclick="copySellerLink('${x.code}', true)">📊 Copiar enlace de seguimiento</button>
         <button type="button" class="danger" onclick="removeSeller('${x.code}')" title="Quitar">✕</button>
       </div>
     </div>`).join("");
@@ -516,12 +516,12 @@ function renderSellers() {
 function updateSellerUI() {
   const banner = document.getElementById("seller-banner");
   const x = currentSeller();
-  if (x) { banner.textContent = "🤝 Estás comprando con " + x.name; banner.style.display = "block"; }
+  if (x) { banner.textContent = "🤝 Llegaste a la rifa gracias a " + x.name; banner.style.display = "block"; }
   else   { banner.style.display = "none"; }
   renderSellerPanel();
 }
 
-// Panel "Mis ventas": solo se muestra con el link que incluye la clave (?v=...&k=...)
+// Panel "Mis reservas": solo se muestra con el link que incluye la clave (?v=...&k=...)
 function renderSellerPanel() {
   const panel = document.getElementById("seller-panel");
   const x = currentSeller();
@@ -529,9 +529,9 @@ function renderSellerPanel() {
   panel.style.display = "block";
   const mine = Object.keys(sellerSales).filter(n => sellerSales[n] === x.code && participants[n]).sort((a, b) => +a - +b);
   document.getElementById("seller-stats").textContent =
-    `${mine.length} ${plural(mine.length, "número vendido", "números vendidos")} · Total: ${formatMoney(mine.length * config.priceNum)}`;
+    `${mine.length} ${plural(mine.length, "número reservado", "números reservados")} · Total: ${formatMoney(mine.length * config.priceNum)}`;
   document.getElementById("seller-sales-list").innerHTML = mine.length === 0
-    ? `<div class="empty-msg">Aún no has vendido números.</div>`
+    ? `<div class="empty-msg">Todavía no hay reservas por tu enlace.</div>`
     : mine.map(n => `
       <div class="participant-item">
         <span class="p-num">#${+n < 10 ? "0" + n : n}</span>
