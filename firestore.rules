@@ -5,7 +5,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'TU_CORREO@gmail.com';
+        && request.auth.token.email == 'yunik.arg@gmail.com';
     }
 
     // Configuración de la rifa: todos leen, solo el admin escribe
