@@ -186,8 +186,8 @@
         <textarea id="inp-prize-desc" rows="3" placeholder="Describe el premio con detalles..."></textarea>
       </div>
       <div class="edit-group">
-        <label>WhatsApp (sin + ni espacios)</label>
-        <input type="text" id="inp-wa" placeholder="593963117118">
+        <label for="inp-wa">Tu WhatsApp para todas las reservas</label>
+        <input type="tel" id="inp-wa" placeholder="Código de país y número" autocomplete="tel">
       </div>
       <div class="edit-group">
         <label for="inp-payment-alias">Alias para recibir transferencias</label>
@@ -202,10 +202,9 @@
         <div id="sellers-list" class="sellers-list"></div>
         <div class="seller-add-row">
           <input type="text" id="inp-seller-name" placeholder="Nombre del colaborador">
-          <input type="text" id="inp-seller-wa" placeholder="WhatsApp (opcional)">
           <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar colaborador</button>
         </div>
-        <small class="seller-help">Cada colaborador tiene un enlace para compartir. Si agregás su WhatsApp, los mensajes de reserva de ese enlace le llegan a esa persona. Si no, te llegan a vos.</small>
+        <small class="seller-help">Cada colaborador tiene un enlace para compartir. Todas las reservas van a tu WhatsApp y el mensaje indica de parte de quién vienen.</small>
       </div>
     </div>
     <button class="btn-apply" onclick="applyConfig()">✅ Guardar configuración</button>
@@ -257,6 +256,6 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="script.js"></script>
+<script type="module" src="script.js?v=whatsapp-central"></script>
 </body>
 </html>

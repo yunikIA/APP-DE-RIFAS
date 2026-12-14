@@ -42,7 +42,7 @@ let config = {
   currency: "$", priceValue: 1000, price: "$1000", priceNum: 1000,
   perPerson: 2,
   sellers: [], paymentAlias: "",
-  whatsapp: "593963117118", date: "",
+  whatsapp: "", date: "",
 };
 // Formatea un monto con la moneda configurada (ej: $1.500 · US$2 · $2,50)
 function formatMoney(n) {
@@ -329,7 +329,11 @@ window.sendWhatsApp = async function(e) {
   }
 
   const seller   = currentSeller();
-  const waNumber = (seller && seller.whatsapp) || config.whatsapp;
+  const waNumber = String(config.whatsapp || "").replace(/\D/g, "");
+  if (!/^[1-9]\d{9,14}$/.test(waNumber)) {
+    showToast("⚠️ El WhatsApp de la rifa no está configurado correctamente. No se reservó ningún número.", "#e69c2f");
+    return;
+  }
   const nums  = selected.sort((a, b) => a - b).map(n => (n < 10 ? "0" + n : n)).join(", ");
   const total = formatMoney(config.priceNum * selected.length);
   const msg   =
@@ -337,7 +341,7 @@ window.sendWhatsApp = async function(e) {
     `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\nTeléfono de contacto: *${phone}*\n💰 Total: *${total}*\n` +
     `🎁 Premio: *${config.prizeTitle}*\n` +
     (config.paymentAlias ? `Alias para transferir: *${config.paymentAlias}*\n` : "") +
-    (seller ? `🤝 Colaborador: *${seller.name}*\n` : "") +
+    (seller ? `🤝 Vengo de parte de: *${seller.name}*\n` : "") +
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
 
@@ -375,7 +379,7 @@ window.sendWhatsApp = async function(e) {
 
   const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
   if (waWin) waWin.location.href = waUrl; else window.location.href = waUrl;
-  showToast("✅ ¡Reserva enviada! Revisa WhatsApp");
+  showToast("✅ Revisá WhatsApp y tocá Enviar para avisar de tu reserva");
   selected = [];
   document.getElementById("buyer-name").value = "";
   phoneInput.value = "";
@@ -494,16 +498,14 @@ window.copySellerLink = function(code, withKey) {
 window.addSeller = async function() {
   if (!isAdmin) { showLoginModal(); return; }
   const name = document.getElementById("inp-seller-name").value.trim();
-  const wa   = document.getElementById("inp-seller-wa").value.replace(/\D/g, "");
   if (!name) { showToast("⚠️ Escribí el nombre del colaborador", "#e69c2f"); return; }
   const base = slugify(name) || "colaborador";
   let code = base, i = 2;
   while ((config.sellers || []).some(x => x.code === code)) code = base + "-" + i++;
   const key = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
-  config.sellers = [...(config.sellers || []), { code, name, whatsapp: wa, key }];
+  config.sellers = [...(config.sellers || []), { code, name, key }];
   await setDoc(CONFIG_REF, { sellers: config.sellers }, { merge: true });
   document.getElementById("inp-seller-name").value = "";
-  document.getElementById("inp-seller-wa").value = "";
   showToast("✅ Colaborador agregado: " + name);
 };
 
@@ -522,7 +524,7 @@ function renderSellers() {
   if (list.length === 0) { box.innerHTML = `<div class="empty-msg">Todavía no agregaste colaboradores.</div>`; return; }
   box.innerHTML = list.map(x => `
     <div class="seller-item">
-      <div class="seller-name">${esc(x.name)}${x.whatsapp ? ` <small>· ${esc(x.whatsapp)}</small>` : ""}</div>
+      <div class="seller-name">${esc(x.name)}</div>
       <div class="seller-actions">
         <button type="button" onclick="copySellerLink('${x.code}', false)">🔗 Copiar enlace para compartir</button>
         <button type="button" onclick="copySellerLink('${x.code}', true)">📊 Copiar enlace de seguimiento</button>
