@@ -50,6 +50,8 @@
     <h1 id="main-title">🎁 <span>Rifa</span> Solidaria</h1>
   </header>
 
+  <div id="seller-banner" class="seller-banner" style="display:none"></div>
+
   <!-- PREMIO -->
   <div class="prize-card">
     <div class="prize-icon" id="prize-emoji">🎁</div>
@@ -121,7 +123,15 @@
       Participantes registrados
       <button class="btn-reset-all" onclick="resetAll()">🗑 Reiniciar rifa</button>
     </h3>
+    <div class="seller-summary" id="sellerSummary"></div>
     <div class="participants-list" id="participantsList"></div>
+  </div>
+
+  <!-- PANEL DEL VENDEDOR (solo con link con clave) -->
+  <div class="seller-panel" id="seller-panel" style="display:none">
+    <h3>📊 Mis ventas</h3>
+    <div class="seller-stats" id="seller-stats"></div>
+    <div class="participants-list" id="seller-sales-list"></div>
   </div>
 
   <footer>
@@ -171,6 +181,16 @@
       <div class="edit-group">
         <label>Fecha del sorteo</label>
         <input type="text" id="inp-date" placeholder="Ej: 30 de abril 2025">
+      </div>
+      <div class="edit-group full">
+        <label>Vendedores (amigos que te ayudan a vender)</label>
+        <div id="sellers-list" class="sellers-list"></div>
+        <div class="seller-add-row">
+          <input type="text" id="inp-seller-name" placeholder="Nombre del vendedor">
+          <input type="text" id="inp-seller-wa" placeholder="WhatsApp (opcional)">
+          <button type="button" class="btn-add-seller" onclick="addSeller()">➕ Agregar</button>
+        </div>
+        <small class="seller-help">Si le pones su WhatsApp, las reservas de su link le llegan a él. Si no, te llegan a ti.</small>
       </div>
     </div>
     <button class="btn-apply" onclick="applyConfig()">✅ Guardar configuración</button>

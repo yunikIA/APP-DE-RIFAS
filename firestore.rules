@@ -24,5 +24,15 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).removedKeys().size() == 0);
       allow delete: if isAdmin();
     }
+
+    // Ventas por vendedor { número: códigoVendedor }: el público solo agrega
+    match /rifa/sellerSales {
+      allow read: if true;
+      allow create: if isAdmin() || request.resource.data.size() <= 10;
+      allow update: if isAdmin()
+        || (request.resource.data.diff(resource.data).changedKeys().size() == 0
+            && request.resource.data.diff(resource.data).removedKeys().size() == 0);
+      allow delete: if isAdmin();
+    }
   }
 }

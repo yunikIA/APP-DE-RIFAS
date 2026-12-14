@@ -22,6 +22,7 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 
 const CONFIG_REF       = doc(db, "rifa", "config");
 const PARTICIPANTS_REF = doc(db, "rifa", "participants");
+const SELLER_SALES_REF = doc(db, "rifa", "sellerSales"); // { número: códigoVendedor }
 
 // ============================================
 // CREDENCIALES ADMIN
@@ -40,6 +41,7 @@ let config = {
   prizeTitle: "Nombre del Premio", prizeDesc: "",
   currency: "$", priceValue: 1000, price: "$1000", priceNum: 1000,
   perPerson: 2,
+  sellers: [],
   whatsapp: "593963117118", date: "",
 };
 // Formatea un monto con la moneda configurada (ej: $1.500 · US$2 · $2,50)
@@ -54,6 +56,14 @@ function formatMoney(n) {
 function plural(n, one, many) { return n === 1 ? one : many; }
 
 let participants = {};
+let sellerSales = {};
+
+// Link de vendedor:  ?v=codigo  (compradores)   ?v=codigo&k=clave  (panel del vendedor)
+const urlParams  = new URLSearchParams(location.search);
+const sellerCode = (urlParams.get("v") || "").trim().toLowerCase();
+const sellerKey  = (urlParams.get("k") || "").trim();
+function getSeller(code) { return (config.sellers || []).find(x => x.code === code); }
+function currentSeller() { return sellerCode ? getSeller(sellerCode) : null; }
 let selected = [];
 
 // ============================================
@@ -66,7 +76,12 @@ async function init() {
 
   onSnapshot(PARTICIPANTS_REF, (snap) => {
     participants = snap.exists() ? snap.data() : {};
-    buildGrid(); renderParticipants(); updateProgress();
+    buildGrid(); renderParticipants(); updateProgress(); renderSellerPanel();
+  });
+
+  onSnapshot(SELLER_SALES_REF, (snap) => {
+    sellerSales = snap.exists() ? snap.data() : {};
+    renderParticipants(); renderSellerPanel();
   });
 
   onSnapshot(CONFIG_REF, (snap) => {
@@ -161,6 +176,7 @@ function applyConfigData(data) {
   config.priceNum  = Number(config.priceValue) || 0;
   config.perPerson = Math.max(1, parseInt(config.perPerson) || 2);
   config.price     = formatMoney(config.priceNum);
+  config.sellers   = Array.isArray(config.sellers) ? config.sellers : [];
 
   document.getElementById("main-title").innerHTML =
     esc(config.emoji) + " <span>" + esc(config.title.split(" ")[0]) + "</span> " +
@@ -187,6 +203,7 @@ function applyConfigData(data) {
   document.getElementById("inp-date").value        = config.date;
 
   updateActionPanel();
+  renderSellers(); updateSellerUI(); renderParticipants();
 }
 
 async function saveConfigToFirebase() {
@@ -295,12 +312,15 @@ window.sendWhatsApp = async function(e) {
     buildGrid(); updateActionPanel(); return;
   }
 
+  const seller   = currentSeller();
+  const waNumber = (seller && seller.whatsapp) || config.whatsapp;
   const nums  = selected.sort((a, b) => a - b).map(n => (n < 10 ? "0" + n : n)).join(", ");
   const total = formatMoney(config.priceNum * selected.length);
   const msg   =
     `¡Hola! 👋 Quiero reservar mi(s) número(s) para la *${config.title}*.\n\n` +
     `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\n💰 Total: *${total}*\n` +
     `🎁 Premio: *${config.prizeTitle}*\n` +
+    (seller ? `🤝 Vendedor: *${seller.name}*\n` : "") +
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
 
@@ -317,6 +337,11 @@ window.sendWhatsApp = async function(e) {
       const updates = {};
       selected.forEach(n => { updates[n] = name; });
       tx.set(PARTICIPANTS_REF, updates, { merge: true });
+      if (seller) {
+        const sales = {};
+        selected.forEach(n => { sales[n] = seller.code; });
+        tx.set(SELLER_SALES_REF, sales, { merge: true });
+      }
     });
   } catch (err) {
     if (waWin) waWin.close();
@@ -331,7 +356,7 @@ window.sendWhatsApp = async function(e) {
     return;
   }
 
-  const waUrl = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(msg)}`;
+  const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
   if (waWin) waWin.location.href = waUrl; else window.location.href = waUrl;
   showToast("✅ ¡Reserva enviada! Revisa WhatsApp");
   selected = [];
@@ -367,6 +392,21 @@ window.toggleAdmin = function() {
 function renderParticipants() {
   const list = document.getElementById("participantsList");
   const keys = Object.keys(participants);
+
+  // Resumen por vendedor (solo admin)
+  const summary = document.getElementById("sellerSummary");
+  if (isAdmin) {
+    const counts = { "": 0 };
+    (config.sellers || []).forEach(x => { counts[x.code] = 0; });
+    keys.forEach(n => { const c = sellerSales[n] || ""; counts[c] = (counts[c] || 0) + 1; });
+    summary.innerHTML = Object.keys(counts).map(c => {
+      const label = c === "" ? "Directo (tú)" : "🤝 " + ((getSeller(c) || {}).name || c);
+      return `<div class="seller-sum-row"><span>${esc(label)}</span><span>${counts[c]} ${plural(counts[c], "número", "números")} · ${formatMoney(counts[c] * config.priceNum)}</span></div>`;
+    }).join("");
+  } else {
+    summary.innerHTML = "";
+  }
+
   if (keys.length === 0) {
     list.innerHTML = `<div class="empty-msg">Aún no hay participantes registrados.</div>`;
     return;
@@ -375,6 +415,7 @@ function renderParticipants() {
     <div class="participant-item">
       <span class="p-num">#${+n < 10 ? "0" + n : n}</span>
       <span class="p-name">${esc(participants[n])}</span>
+      ${isAdmin ? `<span class="p-seller">${sellerSales[n] ? "🤝 " + esc((getSeller(sellerSales[n]) || {}).name || sellerSales[n]) : "Directo"}</span>` : ""}
       ${isAdmin ? `<button class="p-del" onclick="removeParticipant(${n})" title="Liberar número">✕</button>` : ""}
     </div>
   `).join("");
@@ -384,6 +425,7 @@ window.removeParticipant = async function(n) {
   if (!isAdmin) { showLoginModal(); return; }
   if (!confirm(`¿Liberar el número ${n} (${participants[n]})?`)) return;
   await updateDoc(PARTICIPANTS_REF, { [n]: deleteField() });
+  await setDoc(SELLER_SALES_REF, { [n]: deleteField() }, { merge: true });
   showToast("Número #" + n + " liberado");
 };
 
@@ -391,6 +433,7 @@ window.resetAll = async function() {
   if (!isAdmin) { showLoginModal(); return; }
   if (!confirm("⚠️ ¿Reiniciar toda la rifa? Se borrarán todos los participantes.")) return;
   await setDoc(PARTICIPANTS_REF, {});
+  await setDoc(SELLER_SALES_REF, {});
   selected = []; updateActionPanel();
   showToast("🔄 Rifa reiniciada", "#e69c2f");
 };
@@ -403,6 +446,97 @@ function showToast(msg, color = "#25D366") {
   t.textContent = msg; t.style.background = color;
   t.classList.add("show");
   setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+// ============================================
+// VENDEDORES
+// ============================================
+function slugify(t) {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function sellerLink(x, withKey) {
+  const u = new URL(location.origin + location.pathname);
+  u.searchParams.set("v", x.code);
+  if (withKey) u.searchParams.set("k", x.key);
+  return u.toString();
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); showToast("🔗 Link copiado"); }
+  catch { prompt("Copia este link:", t); }
+}
+
+window.copySellerLink = function(code, withKey) {
+  const x = getSeller(code);
+  if (x) copyText(sellerLink(x, withKey));
+};
+
+window.addSeller = async function() {
+  if (!isAdmin) { showLoginModal(); return; }
+  const name = document.getElementById("inp-seller-name").value.trim();
+  const wa   = document.getElementById("inp-seller-wa").value.replace(/\D/g, "");
+  if (!name) { showToast("⚠️ Escribe el nombre del vendedor", "#e69c2f"); return; }
+  const base = slugify(name) || "vendedor";
+  let code = base, i = 2;
+  while ((config.sellers || []).some(x => x.code === code)) code = base + "-" + i++;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
+  config.sellers = [...(config.sellers || []), { code, name, whatsapp: wa, key }];
+  await setDoc(CONFIG_REF, { sellers: config.sellers }, { merge: true });
+  document.getElementById("inp-seller-name").value = "";
+  document.getElementById("inp-seller-wa").value = "";
+  showToast("✅ Vendedor agregado: " + name);
+};
+
+window.removeSeller = async function(code) {
+  if (!isAdmin) { showLoginModal(); return; }
+  const x = getSeller(code);
+  if (!x || !confirm(`¿Quitar a ${x.name}? Sus ventas ya hechas se mantienen, pero su link dejará de funcionar.`)) return;
+  config.sellers = config.sellers.filter(v => v.code !== code);
+  await setDoc(CONFIG_REF, { sellers: config.sellers }, { merge: true });
+  showToast("Vendedor quitado", "#667");
+};
+
+function renderSellers() {
+  const box = document.getElementById("sellers-list");
+  const list = config.sellers || [];
+  if (list.length === 0) { box.innerHTML = `<div class="empty-msg">Aún no agregaste vendedores.</div>`; return; }
+  box.innerHTML = list.map(x => `
+    <div class="seller-item">
+      <div class="seller-name">${esc(x.name)}${x.whatsapp ? ` <small>· ${esc(x.whatsapp)}</small>` : ""}</div>
+      <div class="seller-actions">
+        <button type="button" onclick="copySellerLink('${x.code}', false)">🔗 Link compradores</button>
+        <button type="button" onclick="copySellerLink('${x.code}', true)">📊 Link vendedor</button>
+        <button type="button" class="danger" onclick="removeSeller('${x.code}')" title="Quitar">✕</button>
+      </div>
+    </div>`).join("");
+}
+
+function updateSellerUI() {
+  const banner = document.getElementById("seller-banner");
+  const x = currentSeller();
+  if (x) { banner.textContent = "🤝 Estás comprando con " + x.name; banner.style.display = "block"; }
+  else   { banner.style.display = "none"; }
+  renderSellerPanel();
+}
+
+// Panel "Mis ventas": solo se muestra con el link que incluye la clave (?v=...&k=...)
+function renderSellerPanel() {
+  const panel = document.getElementById("seller-panel");
+  const x = currentSeller();
+  if (!x || !sellerKey || sellerKey !== x.key) { panel.style.display = "none"; return; }
+  panel.style.display = "block";
+  const mine = Object.keys(sellerSales).filter(n => sellerSales[n] === x.code && participants[n]).sort((a, b) => +a - +b);
+  document.getElementById("seller-stats").textContent =
+    `${mine.length} ${plural(mine.length, "número vendido", "números vendidos")} · Total: ${formatMoney(mine.length * config.priceNum)}`;
+  document.getElementById("seller-sales-list").innerHTML = mine.length === 0
+    ? `<div class="empty-msg">Aún no has vendido números.</div>`
+    : mine.map(n => `
+      <div class="participant-item">
+        <span class="p-num">#${+n < 10 ? "0" + n : n}</span>
+        <span class="p-name">${esc(participants[n])}</span>
+      </div>`).join("");
 }
 
 init();
