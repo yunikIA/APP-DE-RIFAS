@@ -91,12 +91,23 @@
     <div class="selected-info" id="selectedChips"></div>
     <div class="pick-counter" id="pick-counter"></div>
     <div class="name-input-wrap">
-      <label>Tu nombre completo</label>
-      <input type="text" id="buyer-name" placeholder="Escribe tu nombre aquí..." autocomplete="name">
+      <label for="buyer-name">Nombre y apellido (obligatorio)</label>
+      <input type="text" id="buyer-name" placeholder="Ej.: Ana Pérez" autocomplete="name" maxlength="100" required>
+    </div>
+    <div class="name-input-wrap">
+      <label for="buyer-phone">Teléfono de contacto (obligatorio)</label>
+      <input type="tel" id="buyer-phone" placeholder="Ej.: 11 2345-6789" autocomplete="tel" maxlength="30" required>
+      <small>Tu teléfono se incluye en el mensaje de WhatsApp de la reserva.</small>
     </div>
     <div class="total-row">
       <span>Total a pagar</span>
       <strong id="total-display">$0.00</strong>
+    </div>
+    <div class="payment-alias" id="payment-alias" hidden>
+      <strong>Alias para transferir</strong>
+      <span id="payment-alias-value"></span>
+      <button type="button" class="btn-clear" id="copy-payment-alias">Copiar alias</button>
+      <small>Reservá por WhatsApp y confirmá antes de transferir.</small>
     </div>
     <a href="#" class="btn-whatsapp" id="btn-wa" onclick="sendWhatsApp(event)">
       <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -177,6 +188,10 @@
       <div class="edit-group">
         <label>WhatsApp (sin + ni espacios)</label>
         <input type="text" id="inp-wa" placeholder="593963117118">
+      </div>
+      <div class="edit-group">
+        <label for="inp-payment-alias">Alias para recibir transferencias</label>
+        <input type="text" id="inp-payment-alias" placeholder="Escribí tu alias" maxlength="64" autocapitalize="none" spellcheck="false">
       </div>
       <div class="edit-group">
         <label>Fecha del sorteo</label>

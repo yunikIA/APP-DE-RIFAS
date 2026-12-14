@@ -475,3 +475,10 @@ footer { text-align: center; color: #445; font-size: 0.78rem; padding-top: 2rem;
 .seller-add-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .seller-add-row input { flex: 1 1 140px; }
 .seller-help { display: block; margin-top: 0.4rem; opacity: 0.6; font-size: 0.72rem; }
+
+.payment-alias[hidden] { display: none; }
+.payment-alias { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .75rem; margin: 0 0 1rem; padding: .8rem; border: 1px solid rgba(200,150,62,.45); border-radius: 10px; }
+.payment-alias span { overflow-wrap: anywhere; min-width: 0; color: var(--color-primario); }
+.payment-alias small { flex-basis: 100%; }
+.payment-alias small, .name-input-wrap small { color: #b6b6c5; }
+.payment-alias .btn-clear { margin: 0; width: auto; }

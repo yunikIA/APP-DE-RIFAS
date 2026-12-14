@@ -41,7 +41,7 @@ let config = {
   prizeTitle: "Nombre del Premio", prizeDesc: "",
   currency: "$", priceValue: 1000, price: "$1000", priceNum: 1000,
   perPerson: 2,
-  sellers: [],
+  sellers: [], paymentAlias: "",
   whatsapp: "593963117118", date: "",
 };
 // Formatea un monto con la moneda configurada (ej: $1.500 · US$2 · $2,50)
@@ -164,7 +164,7 @@ window.handleEditPanelClick = function(e) {
 // CONFIG
 // ============================================
 function applyConfigData(data) {
-  config = { ...config, ...data };
+  config = { ...config, ...data, paymentAlias: typeof data.paymentAlias === "string" ? data.paymentAlias.trim() : "" };
   // Compatibilidad con la config vieja (price era texto, ej "$2.00")
   if (typeof data.priceValue !== "number") {
     const old = String(data.price ?? "");
@@ -201,6 +201,9 @@ function applyConfigData(data) {
   if (selected.length > config.perPerson) { selected = selected.slice(0, config.perPerson); buildGrid(); }
   document.getElementById("inp-wa").value          = config.whatsapp;
   document.getElementById("inp-date").value        = config.date;
+  document.getElementById("inp-payment-alias").value = config.paymentAlias;
+  document.getElementById("payment-alias").hidden = !config.paymentAlias;
+  document.getElementById("payment-alias-value").textContent = config.paymentAlias;
 
   updateActionPanel();
   renderSellers(); updateSellerUI(); renderParticipants();
@@ -223,6 +226,7 @@ window.applyConfig = async function() {
   config.perPerson  = Math.min(100, Math.max(1, parseInt(document.getElementById("inp-per").value) || 2));
   config.whatsapp   = document.getElementById("inp-wa").value.replace(/\D/g, "");
   config.date       = document.getElementById("inp-date").value;
+  config.paymentAlias = document.getElementById("inp-payment-alias").value.trim();
   config.priceNum   = pv;
   config.price      = formatMoney(pv);
   await saveConfigToFirebase();
@@ -291,6 +295,10 @@ function updateActionPanel() {
 // ============================================
 // WHATSAPP
 // ============================================
+document.getElementById("copy-payment-alias").addEventListener("click", () => {
+  if (config.paymentAlias) copyText(config.paymentAlias);
+});
+
 window.sendWhatsApp = async function(e) {
   e.preventDefault();
   if (selected.length !== config.perPerson) {
@@ -298,9 +306,17 @@ window.sendWhatsApp = async function(e) {
     return;
   }
   const name = document.getElementById("buyer-name").value.trim();
-  if (!name) {
-    showToast("⚠️ Escribe tu nombre primero", "#e69c2f");
+  if (name.length > 100 || name.split(/\s+/).filter(part => /\p{L}/u.test(part)).length < 2) {
+    showToast("⚠️ Escribí tu nombre y apellido", "#e69c2f");
     document.getElementById("buyer-name").focus();
+    return;
+  }
+  const phoneInput = document.getElementById("buyer-phone");
+  const phone = phoneInput.value.trim();
+  const digits = phone.replace(/\D/g, "");
+  if (!/^\+?[0-9 ().-]+$/.test(phone) || digits.length < 10 || digits.length > 15 || /^(\d)\1+$/.test(digits)) {
+    showToast("⚠️ Ingresá un teléfono válido con código de área (10 a 15 dígitos)", "#e69c2f");
+    phoneInput.focus();
     return;
   }
   if (selected.length === 0) return;
@@ -318,8 +334,9 @@ window.sendWhatsApp = async function(e) {
   const total = formatMoney(config.priceNum * selected.length);
   const msg   =
     `¡Hola! 👋 Quiero reservar mi(s) número(s) para la *${config.title}*.\n\n` +
-    `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\n💰 Total: *${total}*\n` +
+    `🎟 Número(s): *${nums}*\n👤 Nombre: *${name}*\nTeléfono de contacto: *${phone}*\n💰 Total: *${total}*\n` +
     `🎁 Premio: *${config.prizeTitle}*\n` +
+    (config.paymentAlias ? `Alias para transferir: *${config.paymentAlias}*\n` : "") +
     (seller ? `🤝 Colaborador: *${seller.name}*\n` : "") +
     (config.date ? `📅 Sorteo: *${config.date}*\n` : "") +
     `\n¡Espero ganar! 🤞`;
@@ -361,6 +378,7 @@ window.sendWhatsApp = async function(e) {
   showToast("✅ ¡Reserva enviada! Revisa WhatsApp");
   selected = [];
   document.getElementById("buyer-name").value = "";
+  phoneInput.value = "";
   updateActionPanel();
 };
 
